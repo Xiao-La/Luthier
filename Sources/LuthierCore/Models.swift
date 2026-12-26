@@ -52,7 +52,10 @@ public struct Book: Identifiable, Hashable, Sendable {
     public var lastRead: Date?
     public var finished = false
     public var archived = false
+    /// When the title, author, language or place in the library last changed.
     public var updated = Date.now
+    /// When the page last changed. A book just added hasn’t been read, so the place another device has in it counts.
+    public var moved = Date(timeIntervalSince1970: 1)
     public init(title: String) { self.title = title }
 }
 
@@ -94,6 +97,11 @@ public struct ImportedBook: Sendable {
         words = Self.words(in: pages, book.language)
         self.book.pageCount = pages.count
         self.book.wordCount = words.values.reduce(0, +)
+    }
+
+    /// A book that was read in before, on another device.
+    init(book: Book, pages: [String], spans: [Int: [Span]], chapters: [Chapter], words: [String: Int], names: Set<String>, images: [String: Data]) {
+        self.book = book; self.pages = pages; self.spans = spans; self.chapters = chapters; self.words = words; self.names = names; self.images = images
     }
 
     static func words(in pages: [String], _ language: Language) -> [String: Int] {

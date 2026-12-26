@@ -62,6 +62,15 @@ public final class Database {
         do { try body(); try run("COMMIT") } catch { try? run("ROLLBACK"); throw error }
     }
 
+    public func inTransaction<T>(_ body: () throws -> T) throws -> T {
+        var out: T?
+        try transaction { out = try body() }
+        return out!
+    }
+
+    /// Rows changed since the database was opened.
+    public var changes: Int { Int(sqlite3_total_changes64(handle)) }
+
     private func bind(_ arguments: [Any?], to statement: OpaquePointer?) throws {
         for (n, value) in arguments.enumerated() {
             let i = Int32(n + 1)

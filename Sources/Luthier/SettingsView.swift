@@ -262,6 +262,8 @@ private struct LibrarySettings: View {
             Button("Import from Lute…") { model.importLute() }.disabled(!model.hasLute)
             Divider().padding(.vertical, 4)
             #endif
+            SyncSettings()
+            Divider().padding(.vertical, 4)
             Text("Your library").font(.headline)
             text("Everything is stored on this \(Device.name). A copy is kept for each of the last five days you used Luthier.")
             #if os(macOS)

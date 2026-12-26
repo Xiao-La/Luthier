@@ -13,11 +13,11 @@ public final class Store {
     @ObservationIgnored private var phrases: [String: [Phrase]] = [:]
     /// Words of languages without spaces, by language and first letter, longest first.
     @ObservationIgnored private var unspaced: [String: [Character: [String]]] = [:]
-    @ObservationIgnored private var bookWords: [String: [(word: String, count: Int, name: Bool)]] = [:]
+    @ObservationIgnored var bookWords: [String: [(word: String, count: Int, name: Bool)]] = [:]
     /// Changes with every bookmark or highlight.
-    public private(set) var marksVersion = 0
-    @ObservationIgnored private var coverageCache: [String: (version: Int, value: Coverage)] = [:]
-    @ObservationIgnored private let db: Database
+    public internal(set) var marksVersion = 0
+    @ObservationIgnored var coverageCache: [String: (version: Int, value: Coverage)] = [:]
+    @ObservationIgnored let db: Database
 
     public nonisolated static var defaultFolder: URL {
         if let path = ProcessInfo.processInfo.environment["LUTHIER_DATA"] { return URL(fileURLWithPath: path) }
@@ -50,6 +50,9 @@ public final class Store {
             """,
             "CREATE TABLE IF NOT EXISTS term_image(key TEXT PRIMARY KEY, data BLOB NOT NULL, updated REAL NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)",
             "CREATE TABLE IF NOT EXISTS reading(day TEXT NOT NULL, book TEXT NOT NULL, seconds REAL NOT NULL, words INTEGER NOT NULL, PRIMARY KEY(day, book))",
+            // What other devices have read, kept apart so that it is never counted twice.
+            "CREATE TABLE IF NOT EXISTS reading_elsewhere(device TEXT NOT NULL, day TEXT NOT NULL, book TEXT NOT NULL, seconds REAL NOT NULL, words INTEGER NOT NULL, PRIMARY KEY(device, day, book))",
+            "CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
         ] { try db.run(sql) }
         var version = 0
         try db.run("PRAGMA user_version") { version = $0.int(0) }
@@ -72,6 +75,19 @@ public final class Store {
                 try db.run("PRAGMA user_version=3")
             }
         }
+        if version < 4 {
+            var columns = Set<String>()
+            for table in ["book", "term_image"] { try db.run("PRAGMA table_info(\(table))") { columns.insert(table + "." + $0.string(1)) } }
+            try db.transaction {
+                // When the place in the book last changed. Opening a book is not moving in it, so it must not outdo another device.
+                if !columns.contains("book.moved") {
+                    try db.run("ALTER TABLE book ADD COLUMN moved REAL NOT NULL DEFAULT 0")
+                    try db.run("UPDATE book SET moved=COALESCE(read_at, added)")
+                }
+                if !columns.contains("term_image.hash") { try db.run("ALTER TABLE term_image ADD COLUMN hash TEXT NOT NULL DEFAULT ''") }
+                try db.run("PRAGMA user_version=4")
+            }
+        }
         try load()
     }
 
@@ -82,13 +98,13 @@ public final class Store {
         for (book, text) in pages { try db.runMany("UPDATE book_word SET name=1 WHERE book=? AND word=?", Names.find(in: text).map { [book, $0] }) }
     }
 
-    private func load() throws {
+    func load() throws {
         var books: [Book] = [], terms: [String: Term] = [:]
-        try db.run("SELECT id,title,author,source,added,page,pages,words,read_at,finished,archived,updated,offset,language FROM book WHERE deleted=0") { r in
+        try db.run("SELECT id,title,author,source,added,page,pages,words,read_at,finished,archived,updated,offset,language,moved FROM book WHERE deleted=0") { r in
             var b = Book(title: r.string(1))
             b.id = r.string(0); b.author = r.string(2); b.source = r.string(3); b.added = r.date(4) ?? .now
             b.page = r.int(5); b.pageCount = r.int(6); b.wordCount = r.int(7); b.lastRead = r.date(8)
-            b.finished = r.int(9) == 1; b.archived = r.int(10) == 1; b.updated = r.date(11) ?? .now; b.offset = r.int(12); b.language = Language(r.string(13))
+            b.finished = r.int(9) == 1; b.archived = r.int(10) == 1; b.updated = r.date(11) ?? .now; b.offset = r.int(12); b.language = Language(r.string(13)); b.moved = r.date(14) ?? .now
             books.append(b)
         }
         try db.run("SELECT text,status,translation,parent,tags,created,updated,key FROM term WHERE deleted=0") { r in
@@ -103,7 +119,7 @@ public final class Store {
         self.pictured = pictured
         self.books = books
         self.terms = terms
-        phrases = [:]; unspaced = [:]
+        phrases = [:]; unspaced = [:]; phrasesVersion += 1
         for key in terms.keys { index(phrase: key) }
         termsVersion += 1
     }
@@ -132,7 +148,7 @@ public final class Store {
 
     /// Attaches a picture to a word, or removes it. The word is saved too if it wasn't yet.
     public func setPicture(_ data: Data?, for term: Term) throws {
-        try db.run("INSERT OR REPLACE INTO term_image(key,data,updated,deleted) VALUES(?,?,?,?)", [term.key, data ?? Data([0]), Date.now, data == nil])
+        try db.run("INSERT OR REPLACE INTO term_image(key,data,updated,deleted,hash) VALUES(?,?,?,?,?)", [term.key, data ?? Data([0]), Date.now, data == nil, data.map(SyncFolder.hash) ?? ""])
         if data == nil { pictured.remove(term.key) } else { pictured.insert(term.key) }
         if data != nil, terms[term.key] == nil { try save(term) } else { termsVersion += 1 }
     }
@@ -168,15 +184,20 @@ public final class Store {
     @discardableResult
     public func addKnown(_ words: some Sequence<String>) throws -> Int {
         let new = Set(words.map { Tokenizer.key($0) }).subtracting(terms.keys)
-        try save(new.map { Term(text: $0, status: .known) })
+        // A guess at what someone knows. Dated long ago, it never replaces what they noted themselves on another device.
+        var removed = Set<String>()
+        try db.run("SELECT key FROM term WHERE deleted=1") { removed.insert($0.string(0)) }
+        try save(new.filter(removed.contains).map { Term(text: $0, status: .known) })
+        try save(new.subtracting(removed).map { Term(text: $0, status: .known) }, at: Date(timeIntervalSince1970: 1))
         return new.count
     }
 
     public func save(_ term: Term) throws { try save([term]) }
 
-    public func save(_ changed: [Term]) throws {
+    public func save(_ changed: [Term]) throws { try save(changed, at: .now) }
+
+    private func save(_ changed: [Term], at now: Date) throws {
         guard !changed.isEmpty else { return }
-        let now = Date.now
         let rows = changed.map { t in var t = t; t.updated = now; return t }
         try db.transaction { try write(rows) }
         for t in rows {
@@ -195,7 +216,7 @@ public final class Store {
         termsVersion += 1
     }
 
-    private func write(_ rows: [Term]) throws {
+    func write(_ rows: [Term]) throws {
         try db.runMany(
             "INSERT OR REPLACE INTO term(key,text,status,translation,parent,tags,created,updated,deleted) VALUES(?,?,?,?,?,?,?,?,0)",
             rows.map { [$0.key, $0.text, $0.status.rawValue, $0.translation, $0.parent, $0.tags.joined(separator: "\n"), $0.created, $0.updated] })
@@ -316,7 +337,7 @@ public final class Store {
     }
 
     private static let cover = "cover"
-    @ObservationIgnored private var coverCache: [String: Data?] = [:]
+    @ObservationIgnored var coverCache: [String: Data?] = [:]
     public func cover(of book: String) -> Data? {
         if let known = coverCache[book] { return known }
         let data = image(Self.cover, in: book)
@@ -380,7 +401,7 @@ public final class Store {
 
     // MARK: Reading time
 
-    private nonisolated static let dayFormat: DateFormatter = {
+    nonisolated static let dayFormat: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian); f.dateFormat = "yyyy-MM-dd"
         return f
@@ -394,7 +415,7 @@ public final class Store {
     /// Days with any reading, oldest first.
     public func readingDays() -> [ReadingDay] {
         var out: [ReadingDay] = []
-        try? db.run("SELECT day,SUM(seconds),SUM(words) FROM reading GROUP BY day ORDER BY day") { r in
+        try? db.run("SELECT day,SUM(seconds),SUM(words) FROM (SELECT day,seconds,words FROM reading UNION ALL SELECT day,seconds,words FROM reading_elsewhere) GROUP BY day ORDER BY day") { r in
             if let d = Self.dayFormat.date(from: r.string(0)) { out.append(ReadingDay(day: d, seconds: r.double(1), words: r.int(2))) }
         }
         return out
@@ -424,25 +445,32 @@ public final class Store {
 
     public func update(_ book: Book) throws {
         var b = book
-        b.updated = .now
-        try db.run("UPDATE book SET title=?,author=?,page=?,offset=?,read_at=?,finished=?,archived=?,updated=? WHERE id=?",
-                   [b.title, b.author, b.page, b.offset, b.lastRead, b.finished, b.archived, b.updated, b.id])
+        // Each part has its own time, so that turning a page here keeps a title changed elsewhere, and the other way round.
+        let old = books.first { $0.id == b.id }
+        // The times are those of the library: the copy a view holds may be older when pages are turned quickly.
+        b.updated = old.flatMap { ($0.title, $0.author, $0.archived) == (b.title, b.author, b.archived) ? $0.updated : nil } ?? .now
+        b.moved = old.flatMap { ($0.page, $0.offset, $0.finished) == (b.page, b.offset, b.finished) ? $0.moved : nil } ?? .now
+        try db.run("UPDATE book SET title=?,author=?,page=?,offset=?,read_at=?,finished=?,archived=?,updated=?,moved=? WHERE id=?",
+                   [b.title, b.author, b.page, b.offset, b.lastRead, b.finished, b.archived, b.updated, b.moved, b.id])
         if let i = books.firstIndex(where: { $0.id == b.id }) { books[i] = b }
     }
 
     /// Splits a book into words again under another language.
     public func setLanguage(_ language: Language, of book: Book) throws {
+        let count = try db.inTransaction { try split(book.id, in: language, updated: Date.now.timeIntervalSince1970) }
+        if let i = books.firstIndex(where: { $0.id == book.id }) { books[i].language = language; books[i].wordCount = count; books[i].updated = .now }
+    }
+
+    func split(_ id: String, in language: Language, updated: Double) throws -> Int {
         var pages: [String] = []
-        try db.run("SELECT text FROM page WHERE book=? ORDER BY n", [book.id]) { pages.append($0.string(0)) }
+        try db.run("SELECT text FROM page WHERE book=? ORDER BY n", [id]) { pages.append($0.string(0)) }
         let words = ImportedBook.words(in: pages, language), names = Names.find(in: pages, language: language), count = words.values.reduce(0, +)
-        try db.transaction {
-            try db.run("UPDATE book SET language=?,words=?,updated=? WHERE id=?", [language.tag, count, Date.now, book.id])
-            try db.run("DELETE FROM book_word WHERE book=?", [book.id])
-            try db.runMany("INSERT INTO book_word(book,word,n,name) VALUES(?,?,?,?)", words.map { [book.id, $0.key, $0.value, names.contains($0.key)] })
-        }
-        bookWords[book.id] = nil
-        coverageCache[book.id] = nil
-        if let i = books.firstIndex(where: { $0.id == book.id }) { books[i].language = language; books[i].wordCount = count }
+        try db.run("UPDATE book SET language=?,words=?,updated=? WHERE id=?", [language.tag, count, updated, id])
+        try db.run("DELETE FROM book_word WHERE book=?", [id])
+        try db.runMany("INSERT INTO book_word(book,word,n,name) VALUES(?,?,?,?)", words.map { [id, $0.key, $0.value, names.contains($0.key)] })
+        bookWords[id] = nil
+        coverageCache[id] = nil
+        return count
     }
 
     /// Languages of the books here, the one read last first.
@@ -465,14 +493,19 @@ public final class Store {
 
     /// Removes a book and its text. Words you saved from it stay.
     public func delete(book id: String) throws {
+        let now = Date.now.timeIntervalSince1970
         try db.transaction {
-            try db.run("UPDATE book SET deleted=1, updated=? WHERE id=?", [Date.now, id])
-            for table in ["page", "chapter", "book_word", "image"] { try db.run("DELETE FROM \(table) WHERE book=?", [id]) }
-            try db.run("UPDATE mark SET deleted=1, updated=? WHERE book=?", [Date.now, id])
+            try remove(id, at: now)
+            try db.run("UPDATE mark SET deleted=1, updated=? WHERE book=? AND deleted=0", [now, id])
         }
         books.removeAll { $0.id == id }
         bookWords[id] = nil
         coverageCache[id] = nil
+    }
+
+    func remove(_ id: String, at date: Double) throws {
+        try db.run("UPDATE book SET deleted=1, updated=? WHERE id=?", [date, id])
+        for table in ["page", "chapter", "book_word", "image"] { try db.run("DELETE FROM \(table) WHERE book=?", [id]) }
     }
 
     public func add(_ imported: ImportedBook) throws {
@@ -483,10 +516,10 @@ public final class Store {
         books.append(imported.book)
     }
 
-    private func insert(_ i: ImportedBook) throws {
+    func insert(_ i: ImportedBook) throws {
         let b = i.book
-        try db.run("INSERT OR REPLACE INTO book(id,title,author,source,added,page,pages,words,read_at,finished,archived,updated,offset,language,deleted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)",
-                   [b.id, b.title, b.author, b.source, b.added, b.page, b.pageCount, b.wordCount, b.lastRead, b.finished, b.archived, b.updated, b.offset, b.language.tag])
+        try db.run("INSERT OR REPLACE INTO book(id,title,author,source,added,page,pages,words,read_at,finished,archived,updated,offset,language,moved,deleted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)",
+                   [b.id, b.title, b.author, b.source, b.added, b.page, b.pageCount, b.wordCount, b.lastRead, b.finished, b.archived, b.updated, b.offset, b.language.tag, b.moved])
         for table in ["page", "chapter", "book_word", "image"] { try db.run("DELETE FROM \(table) WHERE book=?", [b.id]) }
         try db.runMany("INSERT INTO page(book,n,text,spans) VALUES(?,?,?,?)", i.pages.enumerated().map { n, text in
             [b.id, n + 1, text, i.spans[n].map { String(decoding: (try? JSONEncoder().encode($0)) ?? Data(), as: UTF8.self) } ?? ""]
@@ -563,11 +596,11 @@ public final class Store {
         let newer = incomingTerms.filter { t in known[t.key].map { t.updated > $0.0 } ?? true }
         try db.transaction {
             try write(newer)
-            try db.runMany("INSERT OR IGNORE INTO term_image(key,data,updated,deleted) VALUES(?,?,?,0)", pictures.map { [$0.key, $0.value, Date.now] })
+            try db.runMany("INSERT OR IGNORE INTO term_image(key,data,updated,deleted,hash) VALUES(?,?,?,0,?)", pictures.map { [$0.key, $0.value, Date.now, SyncFolder.hash($0.value)] })
             for item in incoming where !removed.contains(item.book.id) {
                 if let mine = books.first(where: { $0.id == item.book.id }) {
                     if let theirs = item.book.lastRead, theirs > mine.lastRead ?? .distantPast {
-                        try db.run("UPDATE book SET page=?,offset=0,read_at=?,updated=? WHERE id=?", [item.book.page, theirs, Date.now, mine.id])
+                        try db.run("UPDATE book SET page=?,offset=0,read_at=?,moved=? WHERE id=?", [item.book.page, theirs, theirs, mine.id])
                         result.books += 1
                     }
                 } else { try insert(item); result.books += 1 }

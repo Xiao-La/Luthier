@@ -51,6 +51,7 @@ final class AppModel {
     enum Section: Hashable { case books, words, activity, settings }
 
     private(set) var store: Store?
+    private(set) var sync: LibrarySync?
     var section: Section? = .books
     /// The open book.
     var reading: String?
@@ -68,6 +69,8 @@ final class AppModel {
     init() {
         do { store = try Store() } catch { message = Message(title: "Luthier can’t open its library", text: error.localizedDescription) }
         _ = Dictionaries.shared
+        sync = store.map(LibrarySync.init)
+        sync?.onRename = { [weak self] new in if let id = self?.reading, let other = new[id] { self?.reading = other } }
         #if DRIVER
         if let path = ProcessInfo.processInfo.environment["LUTHIER_DRIVER"] { TestDriver.start(path)
             #if os(macOS)
@@ -217,6 +220,7 @@ struct RootView: View {
         .tint(theme.accent)
         .foregroundStyle(theme.ink)
         .preferredColorScheme(themes.forced)
+        .modifier(OptionalSync(sync: model.sync))
         #if os(macOS)
         // Popovers, alerts and the settings window follow the app, not the theme of this view.
         .onChange(of: themes.forced, initial: true) { NSApp.appearance = themes.forced.map { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua)! } }
@@ -234,6 +238,11 @@ struct RootView: View {
             Button("OK") {}
         } message: { Text(model.message?.text ?? "") }
     }
+}
+
+private struct OptionalSync: ViewModifier {
+    let sync: LibrarySync?
+    func body(content: Content) -> some View { if let sync { content.modifier(SyncWithApp(sync: sync)) } else { content } }
 }
 
 struct LibraryWindow: View {

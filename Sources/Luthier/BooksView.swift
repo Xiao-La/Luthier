@@ -81,7 +81,7 @@ struct BooksView: View {
         }
         .alert("Delete “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { book in
             Button("Delete", role: .destructive) { model.perform { try $0.delete(book: book.id) } }
-        } message: { _ in Text("The book and your place in it are removed from Luthier. Words you saved stay, and so does the original file.") }
+        } message: { _ in Text("The book and your place in it are removed from Luthier\(model.sync?.folderName == nil ? "" : " on all devices that sync"). Words you saved stay, and so does the original file.") }
         .sheet(item: $editing) { BookEditor(book: $0) }
     }
 
@@ -95,6 +95,10 @@ struct BooksView: View {
                 Button("Try a Sample") { model.addSample() }.buttonStyle(PillButton())
             }
             ViewThatFits(in: .horizontal) { HStack(spacing: 10) { row }; VStack(spacing: 10) { row } }.padding(.top, 8)
+            if let sync = model.sync {
+                if sync.folderName == nil { ChooseSyncFolder("Sync with Another Device…").buttonStyle(.plain).foregroundStyle(theme.muted).font(.system(size: 14)).padding(.top, 6) }
+                else if sync.problem == nil { Text(sync.last == nil || sync.missing > 0 ? "Fetching your books…" : "Sync is on.").foregroundStyle(theme.muted).font(.system(size: 14)).padding(.top, 6) }
+            }
         }
     }
 

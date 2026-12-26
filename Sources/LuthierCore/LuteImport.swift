@@ -47,6 +47,7 @@ public enum LuteImport {
                 if !t.string(2).isEmpty { last = max(last ?? "", t.string(2)) }
             }
             book.lastRead = last.flatMap { date($0, utc: false) }
+            if let read = book.lastRead { book.moved = read }
             if !pages.isEmpty { books.append(ImportedBook(book: book, pages: pages)) }
         }
         var out = Contents(books: books, terms: Array(terms.values))

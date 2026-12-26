@@ -13,6 +13,7 @@ A native app for Mac, iPad and iPhone, for reading books in the language you are
 - **Dictionaries without setup.** English comes with an offline dictionary (explained in Chinese and English); other languages use Wiktionary. Anything installed in Apple's Dictionary app shows up by itself, and you can add websites or `.dictionary` files.
 - **Pictures for words.** Search the web for a picture and attach it to the word; it appears when you point at the word later.
 - **Bookmarks, highlights, search, contents, read aloud, sentence translation**, reading time and streaks.
+- **Sync between Mac, iPad and iPhone**: books, your place in them, words, pictures and highlights, through a folder in iCloud Drive or another shared folder. Turn it on in Settings, Library.
 - **Export** to Anki (with example sentences and pictures) or a spreadsheet.
 - **Import from [Lute](https://github.com/LuteOrg/lute-v3)**: books, words, pictures and dictionaries.
 
@@ -44,6 +45,8 @@ For the Mac, Apple's command line tools are enough; Xcode isn't needed. `Scripts
 ## Your data
 
 Everything is in `~/Library/Application Support/Luthier/library.db`, with a copy for each of the last five days it was used. There is no account and nothing is collected.
+
+With sync on, each device writes its own file to the folder you chose and reads those of the others, and books and pictures are kept there too. If the same thing was changed on two devices, the later change counts. Themes, dictionaries and other settings are not synced.
 
 Looking something up online sends that word to the service whose tab is open: Wiktionary, Youdao, Bing Images (Openverse if Bing gives nothing) or a website you added. Youdao also receives sentences you translate with it; otherwise macOS translates them on the Mac. Bing Images and Youdao have no official interface for this, so they may stop working.
 

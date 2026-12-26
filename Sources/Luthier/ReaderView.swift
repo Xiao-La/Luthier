@@ -27,6 +27,10 @@ struct ReaderView: View {
     @State private var popover: Popover?
     @State private var dragging: Double?
     @State private var undo: [String]?
+    /// The place the book was opened at, or that was last gone to here.
+    @State private var here: [Int] = []
+    @State private var opened = Date.distantFuture
+    @State private var declined: SyncPlace?
     @State private var hovered: PageCanvas.Hit?
     @State private var clock = ReadingClock()
     @State private var voice = ReadAloud()
@@ -89,7 +93,7 @@ struct ReaderView: View {
                               close: close)
                 }
             }
-            .overlay(alignment: .bottom) { undoBar.padding(.bottom, footerHeight) }
+            .overlay(alignment: .bottom) { VStack(spacing: 0) { elsewhereBar; undoBar }.padding(.bottom, footerHeight) }
             .background { shortcuts(screen) }
             .onChange(of: window.size.width, initial: true) { narrow = window.size.width < 600 }
             .onChange(of: voice.finished) { if voice.isOn { continueSpeaking(screen) } }
@@ -99,7 +103,9 @@ struct ReaderView: View {
         .navigationTitle(book.title)
         .toolbar { toolbar }
         .barBackground(theme.paper)
-        .onAppear { touch(); names = store.names(in: book.id); speed = store.readingSpeed() }
+        // Another device went on reading: the word that was looked up here is no longer on the page.
+        .onChange(of: [book.page, book.offset]) { _, now in if now != here { voice.stop(); close(); here = now } }
+        .onAppear { here = [book.page, book.offset]; opened = book.moved; touch(); names = store.names(in: book.id); speed = store.readingSpeed() }
         .onDisappear { voice.stop(); record(words: 0) }
         #if os(macOS)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in clock.pause() }
@@ -238,6 +244,19 @@ struct ReaderView: View {
         if last, n == 0 { Button("Finish Book") { finish(s) }.buttonStyle(PillButton(prominent: true, small: true)) } else if n > 0 {
             Button(last ? "Mark Rest as Known" : "Mark Rest as Known & Continue") { markRestKnown(s) }
                 .buttonStyle(PillButton(small: true)).fixedSize().help("Marks the \(n) highlighted new words on this page as known (M)")
+        }
+    }
+
+    /// Both were read without hearing of each other. The later one counts, and the other place is one tap away.
+    @ViewBuilder private var elsewhereBar: some View {
+        if let place = model.sync?.places[book.id], place != declined, place.moved > opened, place.moved < book.moved, place.page != book.page {
+            HStack(spacing: 14) {
+                Text("Page \(place.page) on your \(place.device)")
+                Button("Go There") { declined = place; go(to: place.page, offset: place.offset) }.buttonStyle(.plain).fontWeight(.semibold)
+                Button { declined = place } label: { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Stay Here")
+            }
+            .font(.system(size: 14)).foregroundStyle(theme.onAccent).padding(.horizontal, 18).padding(.vertical, 10)
+            .background(theme.accent, in: .capsule).padding(.bottom, 12)
         }
     }
 
@@ -408,6 +427,7 @@ struct ReaderView: View {
         b.page = page
         b.offset = min(offset, max(0, (store.text(of: book.id, page: page) as NSString).length - 1))
         b.lastRead = .now; b.finished = false
+        here = [b.page, b.offset]
         model.perform { try $0.update(b) }
     }
 
