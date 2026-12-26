@@ -103,8 +103,19 @@ struct BooksView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if let current { ContinueReading(book: current) }
                 let books = shown
+                if showingArchived {
+                    // On an iPad the title isn't shown above the page.
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Archived").font(.custom("Georgia", size: 26))
+                        Spacer()
+                        Button("Back to Books") { showingArchived = false }.buttonStyle(PillButton())
+                    }.padding(.bottom, 10)
+                }
                 if books.isEmpty {
-                    Text(search.isEmpty ? "No archived books." : "No books match “\(search)”.").foregroundStyle(theme.muted).padding(.vertical, 24)
+                    HStack(spacing: 14) {
+                        Text(!search.isEmpty ? "No books match “\(search)”." : showingArchived ? "No archived books." : "All your books are archived.").foregroundStyle(theme.muted)
+                        if search.isEmpty, !showingArchived { Button("Show Archived") { showingArchived = true }.buttonStyle(PillButton()) }
+                    }.padding(.vertical, 24)
                 }
                 if covers {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: narrow ? 100 : 140, maximum: 190), spacing: narrow ? 18 : 28, alignment: .top)], alignment: .leading, spacing: 30) {

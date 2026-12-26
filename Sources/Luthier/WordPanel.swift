@@ -188,7 +188,7 @@ struct TermForm: View {
     }
 
     @ViewBuilder private var notes: some View {
-            field { focus in TextField(Device.isTouch ? "Translation, or tap a meaning" : "Translation, or click a meaning", text: $translation, axis: .vertical).lineLimit(3...6).focused(focus) }
+            field { focus in TextField(lookup.sentence.isEmpty ? "Translation" : Device.isTouch ? "Translation, or tap a meaning" : "Translation, or click a meaning", text: $translation, axis: .vertical).lineLimit(3...6).focused(focus) }
             field { focus in
                 HStack {
                     TextField("Base form", text: $parent).focused(focus)
