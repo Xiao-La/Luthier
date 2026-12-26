@@ -345,6 +345,13 @@ private func split(_ s: String, _ tag: String) -> [String] { Tokenizer.tokens(in
     }
 }
 
+@Test func pictureWords() throws {
+    let d = try BuiltInDictionary(URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../Resources/dictionary.db"))
+    for (w, p) in [("peeped", "verb"), ("tumbling", "verb"), ("grumbled", "verb"), ("curious", "adjective"), ("hurried", "verb"), ("dreadfully", "adverb"), ("swooping", "verb"), ("furious", "adjective"), ("whispered", "verb")] { print("PICTURES", w, "->", d.pictureWords(for: w, as: p) ?? "-") }
+    #expect(d.pictureWords(for: "peeped", as: "verb") == "peep look furtively")
+    #expect(d.pictureWords(for: "hedgehog", as: "noun") == nil)
+}
+
 @Test func builtInEntryLayout() throws {
     let l = EntryLayout(chinese: ["n. 跑, 赛跑, (跑步的)路程, 跑", "vi. 跑", "vt. 使跑", "run的过去式和过去分词", "[计] 运行"],
                         english: BuiltInDictionary.senses("n a regular trip\nv. t. To move quickly; as, he ran to\nMr. Smith. -- opposed to walk.\nimp. of Run\nstill skipped\nn. (physics) a thing\nn. See Go."))

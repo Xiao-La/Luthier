@@ -129,9 +129,7 @@ public struct Language: Hashable, Sendable, Identifiable {
     public func baseForm(of word: String, in sentence: String) -> String? {
         let text = sentence.contains(word) ? sentence : word
         guard let range = text.range(of: word), Tokenizer.tokens(in: word, language: self).count == 1 else { return nil }
-        let tagger = NLTagger(tagSchemes: [.lemma])
-        tagger.string = text
-        tagger.setLanguage(NLLanguage(rawValue: tag), range: text.startIndex..<text.endIndex)
+        let tagger = WordTagger.make(.lemma, for: text, in: NLLanguage(rawValue: tag))
         guard let base = tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue, !base.isEmpty,
               Tokenizer.key(base, language: self) != Tokenizer.key(word, language: self) else { return nil }
         return base

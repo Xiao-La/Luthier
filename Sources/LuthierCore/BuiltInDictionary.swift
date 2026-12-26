@@ -29,6 +29,17 @@ public final class BuiltInDictionary: @unchecked Sendable {
     /// How the word itself is said, not the one it is a form of.
     public func phonetic(of term: String) -> String? { let key = Tokenizer.key(term); return find(term).first { Tokenizer.key($0.word) == key }?.phonetic }
 
+    /// What to search pictures for. A thing is found by its name, but "peep" gives charts of breathing machines until it is "peep look furtively".
+    public func pictureWords(for term: String, as part: String?) -> String? {
+        guard let part, ["verb", "adjective", "adverb"].contains(part) else { return nil }
+        for e in lookup(term, as: part) {
+            guard let meaning = e.layout.groups.first(where: { $0.part == part })?.english.first(where: { !$0.isDated && $0.field.isEmpty })?.text else { continue }
+            let words = meaning.prefix { !",;(:".contains($0) }.split(separator: " ")
+            if (1...7).contains(words.count) { return ([e.word] + words.map(String.init)).joined(separator: " ") }
+        }
+        return nil
+    }
+
     private func find(_ term: String) -> [Entry] {
         lock.lock()
         defer { lock.unlock() }

@@ -192,9 +192,7 @@ public enum Names {
     private static func tagged(in pages: [String], _ language: Language) -> Set<String> {
         var count = [String: Int]()
         for page in pages {
-            let t = NLTagger(tagSchemes: [.nameType])
-            t.string = page
-            t.setLanguage(NLLanguage(rawValue: language.tag), range: page.startIndex..<page.endIndex)
+            let t = WordTagger.make(.nameType, for: page, in: NLLanguage(rawValue: language.tag))
             t.enumerateTags(in: page.startIndex..<page.endIndex, unit: .word, scheme: .nameType, options: [.omitWhitespace, .omitPunctuation]) { tag, r in
                 if tag == .personalName || tag == .placeName { count[Tokenizer.key(String(page[r]), language: language), default: 0] += 1 }
                 return true

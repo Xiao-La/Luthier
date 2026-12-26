@@ -177,7 +177,7 @@ struct ReaderView: View {
         ToolbarItemGroup(placement: .primaryAction) {
             tool(.contents, "Contents, Bookmarks and Highlights", "list.bullet", "t") { MarksView(book: book, go: { go(to: $0, offset: $1); popover = nil }, slider: narrow ? AnyView(slider) : nil) }
             tool(.search, "Search in This Book", "magnifyingglass", "f") { SearchView(book: book) { m in go(to: m.page, offset: m.offset, found: m.length); popover = nil } }
-            Button { voice.isOn ? voice.stop() : speakNow() } label: { Label("Read Aloud", systemImage: voice.isOn ? "stop.fill" : "speaker.wave.2") }.help(voice.isOn ? "Stop Reading" : "Read Aloud")
+            Button { voice.isOn ? voice.stop() : speakNow() } label: { Label(voice.isOn ? "Stop Reading" : "Read Aloud", systemImage: voice.isOn ? "stop.fill" : "speaker.wave.2") }.help(voice.isOn ? "Stop Reading" : "Read Aloud")
             tool(.style, "Text and Theme", "textformat.size", nil) { TextStyleView().padding(18).popoverSize(320) }
             #if !os(macOS)
             Button { if let s = now { toggleBookmark(s) } } label: { Label("Bookmark", systemImage: now.map(isBookmarked) == true ? "bookmark.fill" : "bookmark") }
@@ -496,10 +496,37 @@ extension Image {
 extension View {
     /// Coloured like the page all the way into the popover's arrow.
     func themedPopover(_ theme: Theme) -> some View {
-        foregroundStyle(theme.ink).tint(theme.accent).environment(\.theme, theme).background { theme.surface.padding(-80) }
+        closesOnItsSide().foregroundStyle(theme.ink).tint(theme.accent).environment(\.theme, theme).background { theme.surface.padding(-80) }
             #if !os(macOS)
             // An open popover doesn't follow the window when another theme is chosen in it.
             .preferredColorScheme(theme.dark ? .dark : .light)
             #endif
     }
+
+    private func closesOnItsSide() -> some View {
+        #if os(macOS)
+        self
+        #else
+        modifier(CloseOnItsSide())
+        #endif
+    }
 }
+
+#if !os(macOS)
+/// On an iPhone held sideways these fill the screen, with nothing to show that they can be pulled down.
+private struct CloseOnItsSide: ViewModifier {
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            content
+            if height == .compact {
+                Button { dismiss() } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.ink).frame(width: 34, height: 34).background(theme.fill, in: .circle).contentShape(.circle) }
+                    .buttonStyle(.plain).accessibilityLabel("Close").padding(.top, 14)
+            }
+        }
+    }
+}
+#endif

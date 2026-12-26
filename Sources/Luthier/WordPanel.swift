@@ -56,9 +56,15 @@ struct WordPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             if !squeezed { header }
-            if translating { PassageTranslation(sentence: lookup.sentence, language: lookup.language).id(lookup.sentence) } else if compact {
+            if translating { PassageTranslation(sentence: lookup.sentence, language: lookup.language, compact: compact).id(lookup.sentence) } else if compact {
                 if !squeezed { TermForm(lookup: lookup, part: .word).id(lookup.key) }
-                dictionary.frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(spacing: 0) {
+                    dictionary.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    #if !os(macOS)
+                    // The keyboard of an iPhone has no key to put it away.
+                    if squeezed { Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }.buttonStyle(PillButton(prominent: true, small: true)).padding(.trailing, 14) }
+                    #endif
+                }
             } else {
                 HStack(spacing: 0) {
                     // Scrolls when the keyboard leaves little room.
@@ -572,6 +578,8 @@ private struct SentencesView: View {
 /// A sentence or passage in your language.
 private struct PassageTranslation: View {
     let sentence: String, language: Language
+    /// On an iPhone a long sentence fills the panel, so the translation goes first. The sentence is on the page above anyway.
+    let compact: Bool
     @Environment(\.theme) private var theme
     @AppStorage("translator") private var translator = Dictionaries.readsChinese ? "youdao" : "apple"
     @State private var result: String?
@@ -581,12 +589,13 @@ private struct PassageTranslation: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(sentence).font(.custom("Georgia", size: 16)).foregroundStyle(theme.muted).lineSpacing(4).textSelection(.enabled)
+                if !compact { original }
                 if let result { Text(result).font(.system(size: 18)).lineSpacing(6).textSelection(.enabled) }
                 else if let note {
                     Text(note).foregroundStyle(theme.muted)
                     if apple == nil { Button("Translate on This \(Device.name)") { useApple() }.buttonStyle(PillButton(small: true)) }
                 } else { ProgressView().controlSize(.small) }
+                if compact { original }
             }.padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
         }
         .task {
@@ -598,6 +607,8 @@ private struct PassageTranslation: View {
             do { result = try await session.translate(sentence).targetText } catch { note = Device.isTouch ? "\(Device.system) couldn’t translate this. Languages can be downloaded in the Translate app." : "macOS couldn’t translate this. Languages can be downloaded in System Settings, under Language & Region." }
         }
     }
+
+    private var original: some View { Text(sentence).font(.custom("Georgia", size: 16)).foregroundStyle(theme.muted).lineSpacing(4).textSelection(.enabled) }
 
     private func useApple() {
         note = nil

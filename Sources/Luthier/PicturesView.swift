@@ -51,7 +51,11 @@ struct PicturesView: View {
                 }.padding(.horizontal, 10).padding(.bottom, 12)
             }
         }
-        .onAppear { words = lookup.text; asked = lookup.text }
+        .onAppear {
+            let english = lookup.language == .english ? BuiltInDictionary.shared : nil
+            words = english?.pictureWords(for: lookup.key, as: PartOfSpeech.of(lookup.text, in: lookup.sentence, at: lookup.offset)) ?? lookup.text
+            asked = words
+        }
         .task(id: asked) {
             guard !asked.isEmpty else { return }
             searching = true; note = nil; found = []

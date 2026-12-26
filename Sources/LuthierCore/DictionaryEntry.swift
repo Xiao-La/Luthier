@@ -212,9 +212,7 @@ public enum PartOfSpeech {
     public static func of(_ word: String, in sentence: String, at offset: Int = 0) -> String? {
         guard !sentence.isEmpty, let start = Range(NSRange(location: min(offset, sentence.utf16.count), length: 0), in: sentence)?.lowerBound,
               let range = sentence.range(of: word, range: start..<sentence.endIndex) ?? sentence.range(of: word) else { return nil }
-        let tagger = NLTagger(tagSchemes: [.lexicalClass])
-        tagger.string = sentence
-        tagger.setLanguage(.english, range: sentence.startIndex..<sentence.endIndex)
+        let tagger = WordTagger.make(.lexicalClass, for: sentence, in: .english)
         switch tagger.tag(at: range.lowerBound, unit: .word, scheme: .lexicalClass).0 {
         case .noun: return "noun"
         case .verb: return "verb"

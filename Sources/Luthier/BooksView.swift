@@ -104,10 +104,9 @@ struct BooksView: View {
                 if let current { ContinueReading(book: current) }
                 let books = shown
                 if showingArchived {
-                    // On an iPad the title isn't shown above the page.
                     HStack(alignment: .firstTextBaseline) {
-                        Text("Archived").font(.custom("Georgia", size: 26))
-                        Spacer()
+                        // An iPhone has it as the title; on an iPad the title isn't shown above the page.
+                        if !narrow { Text("Archived").font(.custom("Georgia", size: 26)); Spacer() }
                         Button("Back to Books") { showingArchived = false }.buttonStyle(PillButton())
                     }.padding(.bottom, 10)
                 }
