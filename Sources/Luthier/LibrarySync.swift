@@ -11,8 +11,11 @@ import UniformTypeIdentifiers
     private(set) var problem: String?
     /// Books and pictures that are still on their way.
     private(set) var missing = 0
+    /// While files are being fetched: how many are here, and how many there are.
+    private(set) var fetching: (done: Int, total: Int)?
     /// By book, the newest place on another device.
     private(set) var places: [String: SyncPlace] = [:]
+    var activity: String? { fetching.map { "Fetching from your other devices: \($0.done) of \($0.total)" } }
     @ObservationIgnored var onRename: ([String: String]) -> Void = { _ in }
 
     @ObservationIgnored private let store: Store
@@ -95,13 +98,14 @@ import UniformTypeIdentifiers
         if chosen == nil { open() }
         guard let chosen else { return }
         isRunning = true
-        defer { isRunning = false }
+        defer { isRunning = false; fetching = nil }
         do {
             // Off the main thread, as iCloud may take its time.
             let folder = try await Task.detached { try SyncFolder.inside(chosen) }.value
             guard self.chosen == chosen else { return }
             let syncer = self.syncer ?? Syncer(store: store, folder: folder, name: Device.name)
             syncer.onRename = { [weak self] in self?.onRename($0) }
+            syncer.onProgress = { [weak self] in self?.fetching = ($0, $1) }
             self.syncer = syncer
             folderName = folder.url.lastPathComponent
             let r = try await syncer.sync()
@@ -200,6 +204,7 @@ struct SyncSettings: View {
     }
 
     private func status(_ sync: LibrarySync, _ folder: String) -> String {
+        if let f = sync.fetching { return "Fetching \(f.done) of \(f.total) files from the “\(folder)” folder…" }
         if sync.missing > 0 { return "Waiting for \(sync.missing) \(sync.missing == 1 ? "file" : "files") to arrive in the “\(folder)” folder." }
         guard let last = sync.last else { return "Syncing through the “\(folder)” folder…" }
         return "On, through the “\(folder)” folder. Last synced \(last.timeIntervalSinceNow > -60 ? "just now" : "at \(last.formatted(date: .omitted, time: .shortened))")."

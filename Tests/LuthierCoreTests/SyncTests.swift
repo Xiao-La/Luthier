@@ -150,6 +150,25 @@ private func book(_ title: String = "Alice", id: String? = nil) -> ImportedBook 
     #expect(try d.folder.list().devices == before)
 }
 
+/// A file that iCloud never delivers must not keep everything after it from syncing.
+@MainActor @Test func aStuckFileIsGivenUp() async throws {
+    let d = try Devices(), (mac, macSync) = try d.device("Mac"), phone = try Store(folder: d.root.appending(path: "iPhone"))
+    try mac.add(book("One")); try mac.add(book("Two")); try mac.save(Term(text: "rabbit", status: .seen))
+    _ = try await macSync.sync()
+    var folder = d.folder; folder.patience = 1
+    let phoneSync = Syncer(store: phone, folder: folder, name: "iPhone"), stuck = d.folder.url.appending(path: "book-\(mac.books[0].id).luthier")
+    var progress: [Int] = []
+    phoneSync.onProgress = { done, _ in progress.append(done) }
+    let held = DispatchSemaphore(value: 0), ready = AsyncStream<Void>.makeStream()
+    Thread.detachNewThread { NSFileCoordinator().coordinate(writingItemAt: stuck, options: .forReplacing, error: nil) { _ in ready.continuation.yield(); held.wait() } }
+    for await _ in ready.stream { break }
+    let r = try await phoneSync.sync()
+    #expect(r.missing == 1 && phone.books.count == 1 && phone.terms["rabbit"] != nil)
+    held.signal()
+    #expect(try await phoneSync.sync().missing == 0 && phone.books.count == 2)
+    #expect(progress.first == 0)
+}
+
 @MainActor @Test func aDeletedBookLeavesNoFile() async throws {
     let d = try Devices(), (mac, macSync) = try d.device("Mac"), (phone, phoneSync) = try d.device("iPhone")
     try mac.add(book())

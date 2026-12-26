@@ -254,9 +254,24 @@ public struct SyncFolder: Sendable {
 
     private func coordinated<T>(reading: Bool, _ url: URL, _ body: (URL) throws -> T) throws -> T {
         var out: Result<T, Error>?, failure: NSError?
-        if reading { NSFileCoordinator().coordinate(readingItemAt: url, error: &failure) { u in out = Result { try body(u) } } } else { NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &failure) { u in out = Result { try body(u) } } }
+        let coordinator = NSFileCoordinator(), giveUp = DispatchWorkItem { [weak coordinator] in coordinator?.cancel() }
+        // iCloud may never answer, for one if the app was put to sleep meanwhile. Later attempts must not wait for this one.
+        DispatchQueue.global().asyncAfter(wallDeadline: .now() + patience, execute: giveUp)
+        defer { giveUp.cancel() }
+        if reading { coordinator.coordinate(readingItemAt: url, error: &failure) { u in out = Result { try body(u) } } } else { coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &failure) { u in out = Result { try body(u) } } }
         if let failure { throw failure }
-        return try out!.get()
+        guard let out else { throw CocoaError(.userCancelled) }
+        return try out.get()
+    }
+
+    /// Seconds to wait for one file.
+    var patience = 60.0
+
+    /// Lets iCloud fetch files at the same time, rather than each when it is read.
+    func prepare(books: [String], pictures: [String]) {
+        for (kind, ids) in [("book", books), ("picture", pictures)] {
+            for id in ids { if let name = try? Self.file(kind, id) { try? FileManager.default.startDownloadingUbiquitousItem(at: url.appending(path: name)) } }
+        }
     }
 
     func list() throws -> Listing {
@@ -325,6 +340,8 @@ public struct SyncFolder: Sendable {
     private var renamed = false
     /// Called at once when that happens, as the book may be open.
     public var onRename: ([String: String]) -> Void = { _ in }
+    /// Files fetched so far, and how many there are to fetch.
+    public var onProgress: (Int, Int) -> Void = { _, _ in }
 
     public init(store: Store, folder: SyncFolder, name: String) { self.store = store; self.folder = folder; self.name = name }
 
@@ -349,12 +366,15 @@ public struct SyncFolder: Sendable {
                 let s = try await away { try folder.snapshot(id) }
                 if id == me { last = s }
                 let needs = try store.needs(s)
-                var missing = 0, pictures: [String: Data] = [:]
+                var missing = 0, pictures: [String: Data] = [:], done = 0
+                let wanted = needs.books.map(\.id).filter(files.books.contains), images = needs.pictures.filter(files.pictures.contains), total = wanted.count + images.count
+                if total > 0 { try await away { folder.prepare(books: wanted, pictures: Array(images)) }; onProgress(0, total) }
                 for r in needs.books {
                     guard files.books.contains(r.id), let c = try? await away({ try folder.book(r.id) }) else { missing += 1; continue }
                     try receive { try store.add(c, r) }
+                    done += 1; onProgress(done, total)
                 }
-                for hash in needs.pictures where files.pictures.contains(hash) { pictures[hash] = try? await away { try folder.picture(hash) } }
+                for hash in images { pictures[hash] = try? await away { try folder.picture(hash) }; done += 1; onProgress(done, total) }
                 let r = try receive { try store.merge(s, pictures: pictures, added: !needs.books.isEmpty) }
                 if !r.renamed.isEmpty { renamed = true; onRename(r.renamed) }
                 result.renamed = result.renamed.mapValues { r.renamed[$0] ?? $0 }.merging(r.renamed) { $1 }

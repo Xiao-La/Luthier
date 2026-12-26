@@ -97,7 +97,7 @@ struct BooksView: View {
             ViewThatFits(in: .horizontal) { HStack(spacing: 10) { row }; VStack(spacing: 10) { row } }.padding(.top, 8)
             if let sync = model.sync {
                 if sync.folderName == nil { ChooseSyncFolder("Sync with Another Device…").buttonStyle(.plain).foregroundStyle(theme.muted).font(.system(size: 14)).padding(.top, 6) }
-                else if sync.problem == nil { Text(sync.last == nil || sync.missing > 0 ? "Fetching your books…" : "Sync is on.").foregroundStyle(theme.muted).font(.system(size: 14)).padding(.top, 6) }
+                else { Text(sync.activity ?? sync.problem ?? (sync.last == nil || sync.missing > 0 ? "Fetching your books…" : "Sync is on.")).foregroundStyle(theme.muted).font(.system(size: 14)).multilineTextAlignment(.center).frame(maxWidth: 340).padding(.top, 6) }
             }
         }
     }
@@ -105,6 +105,7 @@ struct BooksView: View {
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
+                if let activity = model.sync?.activity { Text(activity).font(.system(size: 14)).foregroundStyle(theme.muted).monospacedDigit().padding(.bottom, 14) }
                 if let current { ContinueReading(book: current) }
                 let books = shown
                 if showingArchived {
