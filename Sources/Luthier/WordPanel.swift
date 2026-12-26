@@ -1,0 +1,419 @@
+import LuthierCore
+import SwiftUI
+import Translation
+
+/// Floats beside the word: what you noted about it on the left, dictionaries on the right.
+struct WordPanel: View {
+    let lookup: Lookup
+    @Binding var translating: Bool
+    let window: CGSize, word: CGRect
+    let marked: Bool, highlight: () -> Void, copy: () -> Void
+    let open: (String) -> Void, close: () -> Void
+    @Environment(\.theme) private var theme
+    /// The tab last used, for each language.
+    @AppStorage("dictionaries") private var sources = ""
+    private var source: String { sources.split(separator: "\n").first { $0.hasPrefix(lookup.language.code + " ") }.map { String($0.dropFirst(lookup.language.code.count + 1)) } ?? "" }
+    private func choose(_ id: String) { sources = (sources.split(separator: "\n").filter { !$0.hasPrefix(lookup.language.code + " ") }.map(String.init) + [lookup.language.code + " " + id]).joined(separator: "\n") }
+    @State private var moved = CGSize.zero
+    @State private var copied = false
+    @GestureState private var drag = CGSize.zero
+    private var dictionaries: Dictionaries { .shared }
+
+    private var full: CGFloat { 470 }
+    private var roomBelow: CGFloat { window.height - word.maxY - 22 }
+    private var roomAbove: CGFloat { word.minY - 22 }
+    private var goesBelow: Bool { roomBelow >= full || roomBelow >= roomAbove }
+
+    /// Shorter when there is little room, so it doesn't cover the word.
+    private var size: CGSize {
+        CGSize(width: min(720, window.width - 24), height: min(translating ? 300 : full, max(260, goesBelow ? roomBelow : roomAbove), window.height - 24))
+    }
+
+    private var position: CGPoint {
+        let y = goesBelow ? word.maxY + 10 : word.minY - 10 - size.height
+        return clamp(CGPoint(x: word.midX - size.width / 2 + moved.width + drag.width, y: y + moved.height + drag.height))
+    }
+    private func clamp(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: min(max(p.x, 12), max(12, window.width - size.width - 12)), y: min(max(p.y, 12), max(12, window.height - size.height - 12)))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if translating { PassageTranslation(sentence: lookup.sentence, language: lookup.language).id(lookup.sentence) } else {
+                HStack(spacing: 0) {
+                    TermForm(lookup: lookup).id(lookup.key).frame(width: 250)
+                    theme.line.frame(width: 1)
+                    dictionary.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .background(theme.surface).clipShape(.rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.line, lineWidth: 0.5) }
+        .shadow(color: .black.opacity(theme.dark ? 0.5 : 0.2), radius: 20, y: 8)
+        .offset(x: position.x, y: position.y)
+        .onChange(of: lookup.range) { moved = .zero; copied = false }
+    }
+
+    private var header: some View {
+        HStack {
+            if !lookup.isPassage { Button(translating ? "Dictionary" : "Translate Sentence") { translating.toggle() }.buttonStyle(PillButton(small: true)) }
+            IconButton(name: marked ? "Remove Highlight (H)" : lookup.isPassage ? "Highlight (H)" : "Highlight Sentence (H)", icon: "highlighter", active: marked, action: highlight)
+            IconButton(name: "Copy (⌘C)", icon: copied ? "checkmark" : "doc.on.doc") { copy(); copied = true }
+            Spacer()
+            IconButton(name: "Close", icon: "xmark", action: close)
+        }
+        .padding(.horizontal, 10).frame(height: 44)
+        .contentShape(.rect)
+        .gesture(DragGesture(coordinateSpace: .named("reader")).updating($drag) { v, s, _ in s = v.translation }
+            .onEnded { moved.width += $0.translation.width; moved.height += $0.translation.height })
+    }
+
+    private var dictionary: some View {
+        let shown = dictionaries.visible(for: lookup.language), current = shown.first { $0.id == source } ?? shown.first
+        return VStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(shown) { s in
+                        Button { choose(s.id) } label: {
+                            Text(s.name).font(.system(size: 13, weight: s == current ? .semibold : .regular)).padding(.horizontal, 10).padding(.vertical, 5)
+                                .foregroundStyle(s == current ? theme.ink : theme.muted).background(s == current ? theme.fill : .clear, in: .capsule).contentShape(.capsule)
+                        }.buttonStyle(.plain).accessibilityAddTraits(s == current ? .isSelected : [])
+                    }
+                }.padding(.horizontal, 10)
+            }.padding(.bottom, 9)
+            theme.line.frame(height: 1)
+            Group {
+                switch current?.kind {
+                case .mac: if let d = current.flatMap(dictionaries.appleDictionary) { AppleDictionaryView(lookup: lookup, dictionary: d, open: open).id(d.id) }
+                case .builtIn: BuiltInView(lookup: lookup, open: open).id(lookup.key)
+                case .wiktionary: WiktionaryView(lookup: lookup, open: open).id(lookup.key)
+                case .youdao: YoudaoView(lookup: lookup, open: open).id(lookup.key)
+                case .web: if let url = current.flatMap(dictionaries.webDictionary)?.url(for: lookup.query) { WebPage(url: url).id(current?.id) }
+                case .pictures: PicturesView(lookup: lookup).id(lookup.key)
+                case .sentences: SentencesView(word: lookup.key).id(lookup.key)
+                case nil: Text("Turn on a dictionary in Settings.").foregroundStyle(theme.muted).padding(16)
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Your notes on a word. Everything is saved as you type.
+struct TermForm: View {
+    let lookup: Lookup
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @State private var translation = ""
+    @State private var parent = ""
+    @State private var tags = ""
+    @State private var base: String?
+
+    private var term: Term? { model.store?.terms[lookup.key] }
+    /// "couldn't" takes its status from "couldn" until it has one of its own.
+    private var status: Status? { model.store?.term(for: lookup.key)?.status }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(lookup.text).font(.custom("Georgia", size: 21)).lineLimit(2).textSelection(.enabled)
+                Spacer(minLength: 4)
+                Button { Speaker.shared.say(lookup.text, language: lookup.language) } label: { Image(systemName: "speaker.wave.2").font(.system(size: 13)).frame(width: 26, height: 26).contentShape(.rect) }
+                    .buttonStyle(.plain).foregroundStyle(theme.muted).help("Listen").accessibilityLabel("Listen")
+            }
+            if let reading = lookup.language.reading(of: lookup.text) { Text(reading).font(.system(size: 14)).foregroundStyle(theme.muted).textSelection(.enabled).padding(.top, -6) }
+            HStack(spacing: 4) {
+                ForEach(Status.learning) { s in statusButton(s) { Text("\(s.rawValue)") } }
+                statusButton(.known) { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)) }
+                statusButton(.ignored) { Image(systemName: "nosign").font(.system(size: 12, weight: .medium)) }
+            }
+            field { TextField("Translation", text: $translation, axis: .vertical).lineLimit(3...6) }
+            field {
+                HStack {
+                    TextField("Base form", text: $parent)
+                    if parent.isEmpty, let base { Button(base) { parent = base }.buttonStyle(.plain).underline().foregroundStyle(theme.muted).help("Use “\(base)” as the base form") }
+                }
+            }
+            field { TextField("Tags, separated by commas", text: $tags) }
+            picture
+            Spacer(minLength: 0)
+            if term != nil {
+                Button("Remove Word") { model.perform { try $0.delete(terms: [lookup.key]) }; load() }
+                    .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(theme.danger).help("Forgets what you noted; the word counts as new again")
+            }
+        }
+        .textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).padding(.bottom, 14).padding(.top, 4)
+        .onAppear(perform: load)
+        // Another view, such as a dictionary, may add to the translation.
+        .onChange(of: term?.translation) { if let t = term?.translation, t != translation { translation = t } }
+        .onChange(of: translation) { save { $0.translation = translation } }
+        .onChange(of: parent) { save { $0.parent = parent } }
+        .onChange(of: tags) { save { $0.tags = tags.split(whereSeparator: { $0 == "," || $0 == "，" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } } }
+    }
+
+    /// The word's own picture, or its base form's.
+    @ViewBuilder private var picture: some View {
+        if let t = term, let store = model.store, let key = store.pictureKey(for: t), let data = store.picture(for: key), let image = PlatformImage(data: data) {
+            Image(platform: image).resizable().scaledToFit().clipShape(.rect(cornerRadius: 8))
+                .overlay(alignment: .topTrailing) {
+                    if key == t.key {
+                        Button { model.perform { try $0.setPicture(nil, for: t) } } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 17)).foregroundStyle(.white, .black.opacity(0.55)).padding(5) }
+                            .buttonStyle(.plain).help("Remove Picture").accessibilityLabel("Remove Picture")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: 130, alignment: .leading)
+        }
+    }
+
+    private func load() {
+        base = lookup.language == .english ? BuiltInDictionary.shared?.lookup(lookup.key).last.map(\.word).flatMap { Tokenizer.key($0) == lookup.key ? nil : $0 }
+            : lookup.language.baseForm(of: lookup.text, in: lookup.sentence)
+        translation = term?.translation ?? ""
+        parent = term?.parent ?? ""
+        tags = term?.tags.joined(separator: ", ") ?? ""
+    }
+
+    private func save(_ change: (inout Term) -> Void) {
+        if term == nil, translation.isEmpty, parent.isEmpty, tags.isEmpty { return }
+        var t = term ?? Term(text: lookup.text, status: .new, language: lookup.language)
+        let before = t
+        change(&t)
+        if t != before || term == nil { model.perform { try $0.save(t) } }
+    }
+
+    private func field(@ViewBuilder _ content: () -> some View) -> some View {
+        content().padding(.horizontal, 10).padding(.vertical, 8).background(theme.fill, in: .rect(cornerRadius: 8))
+    }
+
+    private func statusButton(_ s: Status, @ViewBuilder label: () -> some View) -> some View {
+        Button {
+            model.perform { store in
+                var t = term ?? Term(text: lookup.text, status: s, language: lookup.language)
+                t.status = s
+                try store.save(t)
+            }
+        } label: {
+            label().font(.system(size: 13, weight: .semibold)).foregroundStyle(s == .ignored ? theme.ink : Theme.rgb(0x262523))
+                .frame(maxWidth: .infinity).frame(height: 28).background(theme.color(s), in: .rect(cornerRadius: 7))
+                .overlay { if status == s { RoundedRectangle(cornerRadius: 7).strokeBorder(theme.ink, lineWidth: 2) } }
+        }
+        .buttonStyle(.plain).help(s.name).accessibilityLabel(s.name).accessibilityAddTraits(status == s ? .isSelected : [])
+    }
+}
+
+private struct YoudaoView: View {
+    let lookup: Lookup, open: (String) -> Void
+    @Environment(\.theme) private var theme
+    @State private var entry: Youdao.Entry?
+    @State private var note: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if let entry {
+                    Text(entry.word.isEmpty ? lookup.text : entry.word).font(.system(size: 21, weight: .semibold))
+                    HStack(spacing: 18) {
+                        if !entry.uk.isEmpty { voice("UK", entry.uk, american: false) }
+                        if !entry.us.isEmpty { voice("US", entry.us, american: true) }
+                    }
+                    ForEach(entry.senses, id: \.self) { Sense(text: $0, lookup: lookup) }
+                    if !entry.base.isEmpty, entry.base != lookup.key {
+                        Button { open(entry.base) } label: { Text("Base form: ").foregroundStyle(theme.muted) + Text(entry.base).underline() }.buttonStyle(.plain)
+                    }
+                } else if let note { Text(note).foregroundStyle(theme.muted) } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 30) }
+            }
+            .font(.system(size: 15)).lineSpacing(3).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task {
+            do {
+                entry = try await Youdao.lookup(lookup.key)
+                if entry == nil { note = "Youdao has no entry for “\(lookup.text)”." }
+            } catch { if !Task.isCancelled { note = "Can’t reach Youdao. Check the internet connection." } }
+        }
+    }
+
+    private func voice(_ label: String, _ phonetic: String, american: Bool) -> some View {
+        Button { Speaker.shared.play(Youdao.voice(lookup.key, american: american)) } label: {
+            HStack(spacing: 6) { Text(label); Text("/\(phonetic)/").foregroundStyle(theme.muted); Image(systemName: "speaker.wave.2").font(.system(size: 12)).foregroundStyle(theme.muted) }.contentShape(.rect)
+        }.buttonStyle(.plain).font(.system(size: 14)).accessibilityLabel("Listen, \(label)")
+    }
+
+}
+
+/// A meaning with a button that adds it to your translation.
+private struct Sense: View {
+    let text: String, lookup: Lookup
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                model.perform { store in
+                    var t = store.terms[lookup.key] ?? Term(text: lookup.text, status: .new, language: lookup.language)
+                    guard !t.translation.contains(text) else { return }
+                    t.translation += (t.translation.isEmpty ? "" : "\n") + text
+                    try store.save(t)
+                }
+            } label: { Image(systemName: "plus.circle").foregroundStyle(theme.muted) }
+                .buttonStyle(.plain).help("Add to Translation").accessibilityLabel("Add to Translation")
+        }
+    }
+}
+
+/// Explanations in English for words of any language.
+private struct WiktionaryView: View {
+    let lookup: Lookup, open: (String) -> Void
+    @Environment(\.theme) private var theme
+    @State private var entries: [Wiktionary.Entry]?
+    /// For "plural of cheval", what "cheval" means.
+    @State private var base: (word: String, entries: [Wiktionary.Entry])?
+    @State private var failed = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let entries {
+                    if entries.isEmpty {
+                        Text("Wiktionary has no entry for “\(lookup.text)”.").foregroundStyle(theme.muted)
+                        let parts = Tokenizer.tokens(in: lookup.word, language: lookup.language).map { Language.word(ofKey: $0.key) }
+                        if parts.count > 1 { HStack { ForEach(parts, id: \.self) { p in Button(p) { open(p) }.buttonStyle(.plain).underline() } } }
+                    }
+                    list(entries)
+                    if let base {
+                        Button { open(base.word) } label: { Text(base.word).font(.custom("Georgia", size: 20)) }.buttonStyle(.plain).help("Look up “\(base.word)”")
+                        list(base.entries)
+                    }
+                    Link("Open in Wiktionary", destination: Wiktionary.page(lookup.text)).font(.system(size: 12)).foregroundStyle(theme.muted)
+                } else if failed { Text("Can’t reach Wiktionary. Check the internet connection.").foregroundStyle(theme.muted) } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 30) }
+            }
+            .font(.system(size: 15)).lineSpacing(3).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task {
+            do {
+                let found = try await Wiktionary.lookup(lookup.text, language: lookup.language)
+                entries = found
+                if let word = found.lazy.compactMap(\.base).first, word != lookup.text, let more = try? await Wiktionary.lookup(word, language: lookup.language), !more.isEmpty { base = (word, more) }
+            } catch { failed = !Task.isCancelled }
+        }
+    }
+
+    private func list(_ entries: [Wiktionary.Entry]) -> some View {
+        ForEach(entries) { e in
+            VStack(alignment: .leading, spacing: 8) {
+                Text(e.part).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.muted)
+                ForEach(e.senses, id: \.self) { Sense(text: $0, lookup: lookup) }
+            }
+        }
+    }
+}
+
+/// The dictionary that comes with Luthier.
+private struct BuiltInView: View {
+    let lookup: Lookup, open: (String) -> Void
+    @Environment(\.theme) private var theme
+    @AppStorage("explainIn") private var language = Dictionaries.readsChinese ? "both" : "en"
+
+    var body: some View {
+        let entries = BuiltInDictionary.shared?.lookup(lookup.key) ?? []
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if entries.isEmpty {
+                    Text("There is no entry for “\(lookup.text)”.").foregroundStyle(theme.muted)
+                    let parts = Tokenizer.tokens(in: lookup.text).map(\.key)
+                    if parts.count > 1 { HStack { ForEach(parts, id: \.self) { p in Button(p) { open(p) }.buttonStyle(.plain).underline() } } }
+                }
+                ForEach(entries) { e in
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(e.word).font(.custom("Georgia", size: 20))
+                            if !e.phonetic.isEmpty { Text("/\(e.phonetic)/").foregroundStyle(theme.muted) }
+                            Spacer(minLength: 4)
+                            if let r = e.rank { Text(r <= 1000 ? "Top 1,000" : r <= 5000 ? "Common" : r <= 15000 ? "Less common" : "Rare").font(.system(size: 12)).foregroundStyle(theme.muted).help("Number \(r.formatted()) by frequency") }
+                        }
+                        // Someone who chose one language still sees the other when that is all there is.
+                        if language != "en" || e.english.isEmpty { ForEach(e.chinese, id: \.self) { Sense(text: $0, lookup: lookup) } }
+                        if language != "zh" || e.chinese.isEmpty { ForEach(e.english, id: \.self) { Sense(text: $0, lookup: lookup).font(.system(size: 14)).foregroundStyle(theme.ink.opacity(0.85)) } }
+                    }
+                }
+            }
+            .font(.system(size: 15)).lineSpacing(3).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct SentencesView: View {
+    let word: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @State private var examples: [Example]?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                if examples?.isEmpty == true { Text("No other sentences in your books.").foregroundStyle(theme.muted) }
+                ForEach(examples ?? []) { e in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(marked(e.sentence)).font(.custom("Georgia", size: 15)).lineSpacing(3).textSelection(.enabled)
+                        Text("\(e.book), page \(e.page)").font(.system(size: 12)).foregroundStyle(theme.muted)
+                    }
+                }
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task { examples = model.store?.examples(of: word) }
+    }
+
+    private func marked(_ sentence: String) -> AttributedString {
+        var out = AttributedString(sentence)
+        let language = Language(ofKey: word)
+        if language.isUnspaced {
+            if let r = out.range(of: Language.word(ofKey: word)) { out[r].font = .custom("Georgia", size: 15).bold() }
+            return out
+        }
+        let words = Tokenizer.tokens(in: Language.word(ofKey: word), language: language).map(\.key), tokens = Tokenizer.tokens(in: sentence, language: language)
+        for i in tokens.indices where tokens[i...].prefix(words.count).map(\.key) == words {
+            let start = tokens[i].range.location, end = NSMaxRange(tokens[i + words.count - 1].range)
+            if let r = Range(NSRange(location: start, length: end - start), in: out) { out[r].font = .custom("Georgia", size: 15).bold() }
+        }
+        return out
+    }
+}
+
+/// A sentence or passage in your language.
+private struct PassageTranslation: View {
+    let sentence: String, language: Language
+    @Environment(\.theme) private var theme
+    @AppStorage("translator") private var translator = Dictionaries.readsChinese ? "youdao" : "apple"
+    @State private var result: String?
+    @State private var note: String?
+    @State private var apple: TranslationSession.Configuration?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(sentence).font(.custom("Georgia", size: 16)).foregroundStyle(theme.muted).lineSpacing(4).textSelection(.enabled)
+                if let result { Text(result).font(.system(size: 18)).lineSpacing(6).textSelection(.enabled) }
+                else if let note {
+                    Text(note).foregroundStyle(theme.muted)
+                    if apple == nil { Button("Translate on This Mac") { useApple() }.buttonStyle(PillButton(small: true)) }
+                } else { ProgressView().controlSize(.small) }
+            }.padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task {
+            guard translator == "youdao", language == .english else { return useApple() }
+            do { result = try await Youdao.translate(sentence); if result == nil { note = "Youdao returned no translation." } }
+            catch { if !Task.isCancelled { note = "Can’t reach Youdao. Check the internet connection." } }
+        }
+        .translationTask(apple) { session in
+            do { result = try await session.translate(sentence).targetText } catch { note = "macOS couldn’t translate this. Languages can be downloaded in System Settings, under Language & Region." }
+        }
+    }
+
+    private func useApple() {
+        note = nil
+        let mine = Locale.preferredLanguages.first { Language.normalized($0)?.code != language.code }.map { Locale.Language(identifier: $0) }
+        guard let mine else { note = "Add your language in System Settings to translate into it."; return }
+        apple = .init(source: Locale.Language(identifier: language.code == "lzh" ? "zh-Hant" : language.tag), target: mine)
+    }
+}

@@ -1,0 +1,344 @@
+import Foundation
+import Testing
+@testable import LuthierCore
+
+private func words(_ s: String) -> [String] { Tokenizer.tokens(in: s).map(\.key) }
+private func folder() -> URL { FileManager.default.temporaryDirectory.appending(path: "luthier-\(UUID().uuidString)") }
+
+@Test func wordsKeepApostrophesButNotPossessives() {
+    #expect(words("'He couldn’t find Dudley's o'clock,' said Mr Dursley.") == ["he", "couldn't", "find", "dudley", "o'clock", "said", "mr", "dursley"])
+    #expect(words("open-mouthed café") == ["open", "mouthed", "café"])
+}
+
+@Test func sentenceAroundAWord() {
+    let text = "Mr. Dursley hummed. 'They were whispering!' he said. Then he left."
+    #expect(Tokenizer.sentence(in: text, at: 5) == "Mr. Dursley hummed.")
+    #expect(Tokenizer.sentence(in: text, at: 32) == "'They were whispering!' he said.")
+}
+
+@Test func htmlBecomesParagraphs() {
+    let html = "<html><head><title>x</title></head><body><h1>Chapter<br/>One</h1><p>Tom &amp; <i>Je</i>rry&#8217;s</p><!-- no --><p>\n </p><div>Two\nlines</div></body></html>"
+    #expect(HTMLText.paragraphs(html).map { Markup.strip($0).text } == ["# Chapter One", "Tom & Jerry’s", "Two lines"])
+}
+
+@Test func contentsNameChapters() {
+    #expect(Epub.titled(["1", "Text."], "Chapter 1") == ["# 1", "Text."])
+    #expect(Epub.titled(["Text goes on."], "One") == ["# One", "Text goes on."])
+    #expect(Epub.titled(["# A", "Text."], "One") == ["# A", "Text."])
+}
+
+@Test func chapterNumbersStayCapital() {
+    #expect(Headings.chapters(in: ["# CHAPTER IV\n# THE CIVIC MIX"]) == [Chapter(page: 1, title: "Chapter IV: The Civic Mix")])
+}
+
+@Test func pagesBreakAtHeadingsAndLength() {
+    let long = Array(repeating: "One two three four five.", count: 30).joined(separator: " ")
+    let pages = BookImport.paginate(["# A", long, long, "# B", "End."])
+    #expect(pages.count == 2)
+    #expect(pages.last == "# B\nEnd.")
+    let split = BookImport.paginate([Array(repeating: "One two three four five.", count: 200).joined(separator: " ")])
+    #expect(split.count == 4)
+}
+
+@Test func findsChapters() {
+    #expect(Headings.chapters(in: ["— CHAPTER ONE —\nThe Boy Who Lived\nMr Dursley was proud.", "Nothing here.", "# Two\nText."])
+        == [Chapter(page: 1, title: "Chapter One: The Boy Who Lived"), Chapter(page: 3, title: "Two")])
+}
+
+@MainActor @Test func wordsAndPhrasesAreSaved() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try Store(folder: dir)
+    var t = Term(text: "Broad Daylight", status: .familiar)
+    t.translation = "光天化日"
+    t.tags = ["a", "b"]
+    try store.save([t, Term(text: "couldn", status: .known)])
+    #expect(store.tokens(in: "in broad daylight, broad").map(\.key) == ["in", "broad daylight", "broad"])
+    #expect(store.term(for: "couldn't")?.status == .known)
+    #expect(try Store(folder: dir).terms["broad daylight"]?.tags == ["a", "b"])
+    try store.delete(terms: ["broad daylight"])
+    #expect(store.tokens(in: "broad daylight").count == 2)
+    #expect(try Store(folder: dir).terms.count == 1)
+}
+
+@MainActor @Test func mergeKeepsTheNewerSide() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try Store(folder: dir)
+    var old = Term(text: "wand", status: .new)
+    old.updated = Date(timeIntervalSince1970: 1000)
+    var book = Book(title: "B")
+    book.id = "x"; book.lastRead = Date(timeIntervalSince1970: 1000)
+    let item = ImportedBook(book: book, pages: ["The wand wand.", "Two."])
+    #expect(try store.merge(books: [item], terms: [old]) == .init(books: 1, terms: 1))
+    #expect(store.coverage(of: "x").learning[0] == 2)
+    #expect(store.coverage(of: "x").unknown == 2)
+    try store.save(Term(text: "wand", status: .known))
+    var mine = store.books[0]
+    mine.page = 2; mine.lastRead = .now
+    try store.update(mine)
+    #expect(try store.merge(books: [item], terms: [old]) == .init(books: 0, terms: 0))
+    #expect(store.terms["wand"]?.status == .known)
+    #expect(store.books[0].page == 2)
+    #expect(store.examples(of: "wand").map(\.sentence) == ["The wand wand."])
+    // Something you deleted doesn't come back.
+    try store.delete(terms: ["wand"])
+    try store.delete(book: "x")
+    #expect(try store.merge(books: [item], terms: [old]) == .init(books: 0, terms: 0))
+}
+
+@Test func youdaoAnswers() {
+    let json = ##"{"ec":{"word":[{"ukphone":"a","usphone":"b","prototype":"whisper","trs":[{"tr":[{"l":{"i":["n. 低语"]}}]},{"tr":[{"l":{"i":["v. ",{"#text":"whisper"}," 的现在分词"]}}]}],"return-phrase":{"l":{"i":"whispering"}}}]}}"##
+    let e = Youdao.parse(Data(json.utf8))
+    #expect(e?.senses == ["n. 低语", "v. whisper 的现在分词"])
+    #expect(e?.word == "whispering")
+    #expect(Youdao.parse(Data("{}".utf8)) == nil)
+    #expect(Youdao.parseTranslation(#"<ul id="translateResult"> <li>他说&amp;笑。</li> </ul>"#) == "他说&笑。")
+}
+
+private let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources")
+
+@Test func stylesAndPicturesSurviveImport() {
+    let html = "<p>He was <i>very</i> <span class='b'>angry</span>.</p><p><img src='a.jpg'/></p><p><em>All of it.</em> Next.</p>"
+    let marked = HTMLText.paragraphs(html, bolds: HTMLText.classes(in: ".b, p.x { color: red; font-weight: bold }", with: "font-weight:\\s*bold")) { $0 }
+    let b = ImportedBook(book: Book(title: "T"), pages: [marked.joined(separator: "\n")])
+    #expect(b.pages == ["He was very angry.\n\u{FFFC}\nAll of it. Next."])
+    #expect(b.spans[0] == [Span(start: 7, length: 4, kind: .italic), Span(start: 12, length: 5, kind: .bold), Span(start: 19, length: 1, kind: .image, name: "a.jpg"), Span(start: 21, length: 10, kind: .italic)])
+}
+
+@Test func namesAreToldApart() {
+    let names = Names.find(in: ["Then Harry saw Hogwarts. Owls flew. The owls sang to Mr. Dursley, and THEY left. Suddenly Harry woke on Tuesday."])
+    #expect(names == ["harry", "hogwarts", "mr", "dursley", "tuesday"])
+}
+
+@Test func typeFitsTheWindow() {
+    let small = Typography(width: 760, height: 480), laptop = Typography(width: 1280, height: 720), big = Typography(width: 2560, height: 1330), portrait = Typography(width: 820, height: 1100)
+    #expect(small.columns == 1 && portrait.columns == 1 && laptop.columns == 2 && big.columns == 2)
+    #expect(small.size < big.size && big.size <= 25)
+    for t in [small, laptop, big, portrait] {
+        let characters = t.columnWidth / (t.size * Typography.letter)
+        #expect((40...70).contains(characters), "\(characters)")
+        #expect(t.left >= 0 && t.top >= 0 && t.x(ofColumn: t.columns - 1) + t.columnWidth <= t.left * 2 + t.columnWidth * 2 + t.gap)
+    }
+    // Larger type needs the whole width, so the second column goes.
+    #expect(Typography(width: 1280, height: 720, preference: .init(size: 1.6)).columns == 1)
+}
+
+@MainActor @Test func sectionsMarksSearchAndTime() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try Store(folder: dir)
+    let item = ImportedBook(book: Book(title: "B"), pages: ["Before.", "# One\nIt’s a wand.", "More text.", "# Two\nEnd."], images: ["p": Data([1])], cover: Data([2]))
+    try store.add(item)
+    let book = store.books[0], s = store.section(of: book, page: 3)
+    #expect(s.first == 2 && s.last == 3 && s.title == "One" && s.text == "# One\nIt’s a wand.\nMore text.")
+    #expect(s.page(at: s.position(of: 3, offset: 2)) == (3, 2))
+    #expect(store.section(of: book, page: 1).last == 1)
+    #expect(store.section(of: book, page: 3, limit: 1).first == 3)
+    #expect(store.image("p", in: book.id) == Data([1]) && store.cover(of: book.id) == Data([2]))
+    let found = store.search("it's A", in: book.id)
+    #expect(found.count == 1 && found[0].page == 2 && found[0].offset == 6 && found[0].after == " wand.")
+    var m = Mark(book: book.id, page: 2, offset: 6, length: 4, text: "It’s")
+    try store.save(m)
+    m.note = "hm"
+    try store.save(m)
+    #expect(store.marks(in: book.id).map(\.note) == ["hm"])
+    #expect(Export.markdown(store.marks(in: book.id), of: book).contains("> It’s\n\nPage 2\n\nhm"))
+    try store.delete(mark: m.id)
+    #expect(store.marks(in: book.id).isEmpty)
+    let day = 86400.0
+    for back in [0.0, 1, 2, 4] { try store.addReading(book: book.id, seconds: 200, words: 600, on: Date.now - back * day) }
+    try store.addReading(book: book.id, seconds: 100, words: 300)
+    #expect(store.readingDays().count == 4 && store.readingDays().last?.words == 900)
+    #expect(Store.streak(store.readingDays()) == 3)
+    #expect(abs(store.readingSpeed()! - 180) < 0.1)
+}
+
+@MainActor @Test func picturesForWords() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = try Store(folder: dir)
+    try store.setPicture(Data([1]), for: Term(text: "owl", status: .new))
+    var plural = Term(text: "owls", status: .new)
+    plural.parent = "Owl"
+    var owl = store.terms["owl"]!
+    owl.translation = "猫头鹰"
+    try store.save([plural, owl])
+    #expect(store.pictureKey(for: plural) == "owl" && store.meaning(of: plural) == "猫头鹰")
+    #expect(try Store(folder: dir).picture(for: "owl") == Data([1]))
+    try store.setPicture(nil, for: owl)
+    #expect(try Store(folder: dir).pictured.isEmpty)
+    let page = #"<a class="iusc" m="{&quot;murl&quot;:&quot;http://x.com/a.jpg&quot;,&quot;turl&quot;:&quot;https://t.net/th?id=1&amp;pid=2&quot;,&quot;t&quot;:&quot;Owl&quot;}">"#
+    #expect(Pictures.parseBing(page).map(\.thumbnail.absoluteString) == ["https://t.net/th?id=1&pid=2"])
+}
+
+@MainActor @Test func olderLibrariesAreUpgraded() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    do {
+        let db = try Database(path: dir.appending(path: "library.db").path)
+        for sql in ["CREATE TABLE book(id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, source TEXT NOT NULL, added REAL NOT NULL, page INTEGER NOT NULL, pages INTEGER NOT NULL, words INTEGER NOT NULL, read_at REAL, finished INTEGER NOT NULL, archived INTEGER NOT NULL, updated REAL NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)",
+                    "CREATE TABLE page(book TEXT NOT NULL, n INTEGER NOT NULL, text TEXT NOT NULL, read_at REAL, PRIMARY KEY(book, n))",
+                    "CREATE TABLE book_word(book TEXT NOT NULL, word TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(book, word)) WITHOUT ROWID",
+                    "INSERT INTO book VALUES('a','Old','','',1,1,1,4,NULL,0,0,1,0)", "INSERT INTO page VALUES('a',1,'We saw Harry there.',NULL)",
+                    "INSERT INTO book_word VALUES('a','we',1),('a','saw',1),('a','harry',1),('a','there',1)", "PRAGMA user_version=1"] { try db.run(sql) }
+    }
+    let store = try Store(folder: dir)
+    #expect(store.names(in: "a") == ["harry"])
+    #expect(store.coverage(of: "a").known == 1 && store.coverage(of: "a").unknown == 3)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.appending(path: "Backups").path).count == 1)
+}
+
+@Test func builtInDictionary() throws {
+    let d = try BuiltInDictionary(resources.appending(path: "dictionary.db"))
+    #expect(d.lookup("Went").map(\.word) == ["went", "go"])
+    #expect(d.lookup("gossiped").last?.word == "gossip")
+    #expect(d.lookup("upside down").first?.chinese.isEmpty == false)
+    #expect(d.lookup("zzqxv").isEmpty)
+    let common = Set(d.common(3000))
+    #expect(common.isSuperset(of: ["the", "went", "were", "didn", "children", "house", "houses"]) && !common.contains("cloak"))
+}
+
+@Test func sampleBookOpens() throws {
+    let b = try BookImport.read(resources.appending(path: "Alice.epub"))
+    #expect(b.book.title == "Alice’s Adventures in Wonderland" && b.chapters.count == 12)
+    #expect(b.chapters[0].title == "Chapter I.: Down the Rabbit-Hole" || b.chapters[0].title == "Chapter I: Down the Rabbit-Hole", "\(b.chapters[0].title)")
+    #expect(b.spans.values.joined().contains { $0.kind == .italic })
+}
+
+@Test func ankiPackage() throws {
+    var t = Term(text: "tawny owl", status: .new)
+    t.tags = ["bird life"]
+    let url = ProcessInfo.processInfo.environment["APKG"].map { URL(fileURLWithPath: $0) } ?? FileManager.default.temporaryDirectory.appending(path: "\(UUID()).apkg")
+    try Export.anki([Card(term: t, meaning: "灰林鸮", phonetic: "ˈtɔːni", sentence: "A large <b> tawny owl.", source: "HP1", picture: Data([1, 2, 3]))], to: url)
+    let zip = try ZipArchive(Data(contentsOf: url))
+    #expect(try zip.read("0") == Data([1, 2, 3]))
+    #expect(try zip.read("media").count > 10)
+}
+
+// The rest needs things that are only on some Macs; without them there is nothing to check.
+@Test func installedDictionaries() throws {
+    for d in AppleDictionary.installed() where d.covers(.english) {
+        let clock = ContinuousClock(), start = clock.now
+        let html = try d.lookup("cloak").joined()
+        print("dictionary", d.id, d.name, clock.now - start, html.count)
+        #expect(!html.isEmpty && !html.contains("x-dictionary:"), "\(d.name)")
+        #expect(try d.lookup("zzqxv").isEmpty)
+        if d.name == "Collins" {
+            for w in ["whispering", "hurried", "colour", "open-mouthed", "run"] { #expect(try !d.lookup(w).isEmpty, "\(w)") }
+            #expect(try d.lookup("whispering").joined().contains("低声说"))
+        }
+    }
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["EPUB"] != nil)) func opensARealEpub() throws {
+    let b = try BookImport.read(URL(fileURLWithPath: ProcessInfo.processInfo.environment["EPUB"]!))
+    print(b.images.count, "pictures", b.cover?.count ?? 0, b.spans.count, "styled pages", b.names.count, "names", b.names.sorted().prefix(20)); print(b.book.title, "|", b.book.author, "|", b.pages.count, b.book.wordCount, b.chapters.prefix(12).map(\.title))
+    #expect(b.pages.count > 1)
+}
+
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["LUTE_DB"] != nil)) func readsLute() throws {
+    let dir = folder()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let clock = ContinuousClock(), start = clock.now
+    let c = try LuteImport.read(path: ProcessInfo.processInfo.environment["LUTE_DB"]!)
+    let store = try Store(folder: dir)
+    let r = try store.merge(books: c.books, terms: c.terms, pictures: c.pictures)
+    print("lute", r, c.pictures.count, "pictures", c.dictionaries, clock.now - start)
+    for b in store.books { print(b.title, b.page, b.pageCount, b.wordCount, store.coverage(of: b.id), store.chapters(of: b.id).count) }
+    #expect(r.books == c.books.count)
+}
+
+@Test func dictionarySensesAreTidied() {
+    #expect(BuiltInDictionary.senses("imp. & p. p. of Wonder\na. Having performed wonders; able to perform wonderful\nthings.\ns. low") == ["a. Having performed wonders; able to perform wonderful things.", "a. low"])
+    #expect(BuiltInDictionary.senses("v fall\nn a drop") == ["v. fall", "n. a drop"])
+}
+
+// MARK: Languages
+
+private func split(_ s: String, _ tag: String) -> [String] { Tokenizer.tokens(in: s, language: Language(tag)).map(\.key) }
+
+@Test func languagesSplitTheirOwnWay() {
+    #expect(split("L’homme d’aujourd’hui n’a qu’un chat.", "fr") == ["fr|l'", "fr|homme", "fr|d'", "fr|aujourd'hui", "fr|n'", "fr|a", "fr|qu'", "fr|un", "fr|chat"])
+    #expect(split("Harry’s Haus", "de") == ["de|harry's", "de|haus"])
+    #expect(split("IŞIK İyi", "tr") == ["tr|ışık", "tr|iyi"])
+    #expect(split("小明昨天在图书馆借了三本书。", "zh-Hans").contains("zh|图书馆"))
+    #expect(split("吾輩は猫である。", "ja") == ["ja|吾輩", "ja|は", "ja|猫", "ja|で", "ja|ある"])
+    #expect(split("學而時習之", "lzh").count == 5)
+    #expect(split("ฉันชอบอ่านหนังสือ", "th").count == 4)
+    // Positions still point at the word.
+    let text = "Il mange l’herbe." as NSString
+    #expect(Tokenizer.tokens(in: text as String, language: Language("fr")).map { text.substring(with: $0.range) } == ["Il", "mange", "l’", "herbe"])
+}
+
+@Test func sentencesInOtherLanguages() {
+    func parts(_ s: String, _ tag: String) -> [String] { Tokenizer.sentences(in: s, language: Language(tag)).map { (s as NSString).substring(with: $0).trimmingCharacters(in: .whitespaces) } }
+    #expect(parts("猫です。「はい。」と言った。", "ja") == ["猫です。", "「はい。」", "と言った。"])
+    #expect(parts("M. Swann dort. Il rêve.", "fr") == ["M. Swann dort.", "Il rêve."])
+    #expect(parts("Er kam z. B. Montag. Dann ging er.", "de") == ["Er kam z. B. Montag.", "Dann ging er."])
+    #expect(parts("ماذا قال؟ لا أعلم.", "ar").count == 2)
+}
+
+@Test func languagesAreRecognised() {
+    #expect(Language.detect("Longtemps, je me suis couché de bonne heure. Parfois mes yeux se fermaient si vite.", declared: "en") == Language("fr"))
+    #expect(Language.detect("吾輩は猫である。名前はまだ無い。") == Language("ja"))
+    #expect(Language.detect("Gallia est omnis divisa in partes tres", declared: "la") == Language("la"))
+    #expect(Language.detect("", declared: "zh-TW") == Language("zh-Hant"))
+    #expect(Language.normalized("eng") == .english && Language.normalized("en-GB") == .english && Language.normalized("no") == Language("nb"))
+    #expect(Language.named("Mandarin Chinese") == Language("zh-Hans") && Language.named("French") == Language("fr") && Language.named("Klingon") == nil)
+}
+
+@Test func readingsAndBaseForms() {
+    #expect(Language("zh-Hans").reading(of: "图书馆")?.hasPrefix("tú") == true)
+    #expect(Language("ja").reading(of: "猫") == "ねこ" && Language("ja").reading(of: "ねこ") == nil)
+    #expect(Language("ru").reading(of: "дом") == "dom" && Language.english.reading(of: "house") == nil)
+    #expect(Language("fr").baseForm(of: "chevaux", in: "Les chevaux étaient partis.") == "cheval")
+}
+
+@Test @MainActor func wordsBelongToTheirLanguage() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), store = try Store(folder: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let fr = Language("fr"), zh = Language("zh-Hans")
+    try store.save([Term(text: "chat", status: .known), Term(text: "Tout à coup", status: .new, language: fr), Term(text: "二十余年", status: .new, language: zh), Term(text: "well-known", status: .new)])
+    #expect(store.term(for: "chat") != nil && store.term(for: "fr|chat") == nil)
+    #expect(store.tokens(in: "Tout à coup, un chat", language: fr).map(\.key) == ["fr|tout à coup", "fr|un", "fr|chat"])
+    #expect(store.tokens(in: "a well-known cat").map(\.key) == ["a", "well-known", "cat"])
+    let text = "别了二十余年的故乡"
+    #expect(store.tokens(in: text, language: zh).contains { $0.key == "zh|二十余年" && (text as NSString).substring(with: $0.range) == "二十余年" })
+    #expect(store.tokens(in: text, language: zh).map { (text as NSString).substring(with: $0.range) }.joined() == text)
+    var book = Book(title: "Chat"); book.language = fr
+    try store.add(ImportedBook(book: book, pages: ["Le chat dort. Tout à coup, il mange."]))
+    #expect(store.examples(of: "fr|chat").map(\.sentence) == ["Le chat dort."] && store.examples(of: "chat").isEmpty)
+    #expect(store.examples(of: "fr|tout à coup").count == 1)
+    #expect(store.coverage(of: book.id).unknown == 8)
+    try store.setLanguage(.english, of: store.books[0])
+    #expect(store.coverage(of: book.id).known == 1)
+    let again = try Store(folder: folder)
+    #expect(again.books[0].language == .english && again.terms["fr|tout à coup"]?.language == fr && again.languages == [.english])
+}
+
+@Test func wiktionaryIsRead() {
+    let json = #"{"fr":[{"partOfSpeech":"Noun","language":"French","definitions":[{"definition":"<style>.a{b:c}</style><a>plural</a> of <span class=\"form-of-definition-link\"><i lang=\"fr\"><a href=\"/wiki/cheval\">cheval</a></i></span>"},{"definition":""}]}],"en":[]}"#
+    let e = Wiktionary.parse(Data(json.utf8), code: "fr")
+    #expect(e.count == 1 && e[0].senses == ["plural of cheval"] && e[0].base == "cheval")
+    #expect(Wiktionary.parse(Data(json.utf8), code: "de").isEmpty)
+}
+
+@Test func booksInOtherLanguages() throws {
+    guard let folder = ProcessInfo.processInfo.environment["LANGS"] else { return }
+    for url in try FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil) where url.pathExtension == "txt" {
+        let b = try BookImport.read(url)
+        print("LANG", b.book.title, b.book.language.tag, b.book.wordCount, b.names.sorted(), b.chapters.map(\.title))
+    }
+}
+
+/// Uses whatever is installed on this Mac.
+@Test func installedDictionariesInOtherLanguages() throws {
+    for d in AppleDictionary.installed() {
+        for (tag, word) in [("zh-Hans", "故乡"), ("fr", "maison"), ("de", "Haus"), ("ja", "猫"), ("es", "casa")] where !d.languages.isEmpty && d.covers(Language(tag)) {
+            let n = try d.lookup(word, language: Language(tag)).joined().count
+            print("INSTALLED", d.name, tag, word, n)
+        }
+    }
+}

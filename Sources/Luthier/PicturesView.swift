@@ -1,0 +1,78 @@
+import LuthierCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Pictures of a word from the web. Clicking one attaches it, so the word shows it from then on.
+struct PicturesView: View {
+    let lookup: Lookup
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @State private var words = ""
+    @State private var found: [Pictures.Result] = []
+    @State private var note: String?
+    @State private var searching = true
+    @State private var saving: URL?
+    @State private var saved: URL?
+    @State private var asked = ""
+    @State private var choosing = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                TextField("Search pictures", text: $words).textFieldStyle(.plain).padding(.horizontal, 10).padding(.vertical, 6).background(theme.fill, in: .rect(cornerRadius: 8)).onSubmit { asked = words }
+                Menu {
+                    Button("Choose File…") { choosing = true }
+                    #if os(macOS)
+                    Button("Paste") { if let d = NSPasteboard.general.data(forType: .png) ?? NSPasteboard.general.data(forType: .tiff) { attach(d) } else { note = "There is no picture on the clipboard." } }
+                    #endif
+                } label: { Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(.rect) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
+            }.font(.system(size: 13)).padding(10)
+            ScrollView {
+                if let note { Text(note).font(.system(size: 14)).foregroundStyle(theme.muted).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
+                if searching { ProgressView().controlSize(.small).padding(24).frame(maxWidth: .infinity) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+                    ForEach(found) { r in
+                        Button { Task { await attach(r) } } label: {
+                            Color.clear.frame(height: 92).overlay {
+                                AsyncImage(url: r.thumbnail) { $0.resizable().scaledToFill() } placeholder: { theme.fill }
+                            }
+                            .overlay { if saving == r.id { ProgressView().controlSize(.small).padding(8).background(.regularMaterial, in: .circle) } }
+                            .overlay(alignment: .bottomTrailing) { if saved == r.id { Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).foregroundStyle(.white, .green).padding(6) } }
+                            .clipShape(.rect(cornerRadius: 8)).contentShape(.rect)
+                        }.buttonStyle(.plain).help(r.title).accessibilityLabel(r.title.isEmpty ? "Picture" : r.title)
+                    }
+                }.padding(.horizontal, 10).padding(.bottom, 12)
+            }
+        }
+        .onAppear { words = lookup.text; asked = lookup.text }
+        .task(id: asked) {
+            guard !asked.isEmpty else { return }
+            searching = true; note = nil; found = []
+            do { found = try await Pictures.search(asked); if found.isEmpty { note = "No pictures found." } } catch { if !Task.isCancelled { note = "Picture search can’t be reached. Check the internet connection." } }
+            if !Task.isCancelled { searching = false }
+        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.image]) { result in
+            guard case .success(let url) = result else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            if let d = try? Data(contentsOf: url) { attach(d) }
+        }
+        .dropDestination(for: Data.self) { items, _ in items.first.map(attach) != nil }
+    }
+
+    private func attach(_ r: Pictures.Result) async {
+        saving = r.id; note = nil
+        do {
+            let data = try await Pictures.download(r)
+            model.perform { try $0.setPicture(data, for: $0.terms[lookup.key] ?? Term(text: lookup.text, status: .new, language: lookup.language)) }
+            saved = r.id
+        } catch { note = "That picture couldn’t be downloaded. Try another one." }
+        saving = nil
+    }
+
+    private func attach(_ data: Data) {
+        guard let small = Pictures.reduced(data) else { note = "That isn’t a picture."; return }
+        model.perform { try $0.setPicture(small, for: $0.terms[lookup.key] ?? Term(text: lookup.text, status: .new, language: lookup.language)) }
+    }
+}
