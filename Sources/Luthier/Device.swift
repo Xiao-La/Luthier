@@ -8,6 +8,8 @@ import SwiftUI
     static let name = UIDevice.current.userInterfaceIdiom == .phone ? "iPhone" : "iPad", isTouch = true
     static let system = name == "iPhone" ? "iOS" : "iPadOS"
     #endif
+    /// Where the system keeps its voices; it was renamed in version 26.
+    static var spokenContent: String { if #available(macOS 26, iOS 26, *) { "Read & Speak" } else { "Spoken Content" } }
 }
 
 extension View {

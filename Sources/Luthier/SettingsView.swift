@@ -233,7 +233,7 @@ private struct SpeechSettings: View {
             }.labelsHidden() }
             HStack { Text("Speed"); Slider(value: $rate, in: 0.6...1.3).frame(maxWidth: 220).accessibilityLabel("Speed") }
             Button("Play a Sample") { Speaker.shared.say(sample, language: model.language) }.pillOnTouch()
-            Text("More natural voices can be downloaded for free in \(Device.isTouch ? "Settings" : "System Settings"), under Accessibility, \(Device.isTouch ? "Read & Speak" : "Spoken Content").").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("More natural voices can be downloaded for free in \(Device.isTouch ? "Settings" : "System Settings"), under Accessibility, \(Device.spokenContent).").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(24).frame(maxWidth: .infinity, alignment: .leading).onChange(of: model.language, initial: true) {
             voices = Voice.available(for: model.language)
             voice = UserDefaults.standard.string(forKey: Voice.setting(for: model.language)) ?? ""
