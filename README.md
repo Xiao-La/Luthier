@@ -19,13 +19,16 @@ A native app for Mac, iPad and iPhone, for reading books in the language you are
 
 ## Install
 
-Needs macOS 15 or later. Open the `.dmg` and drag Luthier to Applications.
+Needs macOS 15 or later. Download the `.dmg` from [Releases](https://github.com/Xiao-La/Luthier/releases/latest), open it and drag Luthier to Applications.
 
 The app isn't notarized by Apple, so the first time macOS refuses to open it. Go to System Settings, Privacy & Security, and choose Open Anyway.
 
 ### iPhone and iPad
 
-There is no download yet. With Xcode, open `iOS/Luthier.xcodeproj`, choose your Apple ID under Signing & Capabilities (a free one works, for seven days at a time), change the bundle identifier if Xcode says it is taken, and run it on your device. Needs iOS or iPadOS 18.
+Needs iOS or iPadOS 18. Apple allows no direct downloads here, so there are two ways:
+
+- Sign and install the `.ipa` from [Releases](https://github.com/Xiao-La/Luthier/releases/latest) with a sideloading tool of your choice and your own Apple ID.
+- With Xcode, open `iOS/Luthier.xcodeproj`, choose your Apple ID under Signing & Capabilities (a free one works, for seven days at a time), change the bundle identifier if Xcode says it is taken, and run it on your device.
 
 With a free Apple ID, the app stops opening after seven days until it is signed again. `Scripts/renew.sh` can do that from the Mac by itself, over Wi-Fi:
 
@@ -39,6 +42,7 @@ Tap a word to look it up, hold and drag for several, and swipe or tap beside the
 
     Scripts/build.sh      # build/Luthier.app, for this Mac
     Scripts/release.sh    # build/Luthier-<version>.dmg, for Apple silicon and Intel
+    Scripts/ipa.sh        # build/Luthier-<version>.ipa, for iPhone and iPad, not signed; needs Xcode
     Scripts/test.sh
 
 For the Mac, Apple's command line tools are enough; Xcode isn't needed. `Scripts/touch.sh` even compiles the iPhone and iPad interface as a Mac app to try it. `LUTE_DB`, `EPUB` and `LANGS` can point `test.sh` to real files for more checks.
