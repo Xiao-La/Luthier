@@ -494,5 +494,11 @@ extension Image {
 
 extension View {
     /// Coloured like the page all the way into the popover's arrow.
-    func themedPopover(_ theme: Theme) -> some View { foregroundStyle(theme.ink).tint(theme.accent).environment(\.theme, theme).background { theme.surface.padding(-80) } }
+    func themedPopover(_ theme: Theme) -> some View {
+        foregroundStyle(theme.ink).tint(theme.accent).environment(\.theme, theme).background { theme.surface.padding(-80) }
+            #if !os(macOS)
+            // An open popover doesn't follow the window when another theme is chosen in it.
+            .preferredColorScheme(theme.dark ? .dark : .light)
+            #endif
+    }
 }

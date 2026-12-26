@@ -28,7 +28,7 @@ struct TextStyleView: View {
             row("Text size") {
                 HStack(spacing: 6) {
                     Button { TextSettings.changeSize(by: -1) } label: { Text("A").font(.custom("Georgia", size: 13)).frame(width: 30, height: 20) }.accessibilityLabel("Smaller")
-                    Text(settings.size == 1 ? "Auto" : settings.size.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().frame(width: 44)
+                    Text(settings.size == 1 ? "Auto" : settings.size.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().lineLimit(1).frame(width: 52)
                     Button { TextSettings.changeSize(by: 1) } label: { Text("A").font(.custom("Georgia", size: 18)).frame(width: 30, height: 20) }.accessibilityLabel("Larger")
                 }
             }
@@ -223,11 +223,11 @@ private struct SpeechSettings: View {
     @State private var voices: [AVSpeechSynthesisVoice] = []
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            LanguagePicker()
-            Picker("Voice", selection: Binding(get: { voice }, set: { voice = $0; UserDefaults.standard.set($0, forKey: Voice.setting(for: model.language)) })) {
+            if model.languages.count > 1 { HStack { Text("Language"); LanguagePicker().labelsHidden() } }
+            HStack { Text("Voice"); Picker("Voice", selection: Binding(get: { voice }, set: { voice = $0; UserDefaults.standard.set($0, forKey: Voice.setting(for: model.language)) })) {
                 Text("Automatic").tag("")
                 ForEach(voices, id: \.identifier) { v in Text("\(v.name) (\(Locale(identifier: "en").localizedString(forIdentifier: v.language) ?? v.language))\(v.quality == .default ? "" : ", high quality")").tag(v.identifier) }
-            }
+            }.labelsHidden() }
             HStack { Text("Speed"); Slider(value: $rate, in: 0.6...1.3).frame(maxWidth: 220).accessibilityLabel("Speed") }
             Button("Play a Sample") { Speaker.shared.say(sample, language: model.language) }.pillOnTouch()
             Text("More natural voices can be downloaded for free in \(Device.isTouch ? "Settings" : "System Settings"), under Accessibility, \(Device.isTouch ? "Read & Speak" : "Spoken Content").").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

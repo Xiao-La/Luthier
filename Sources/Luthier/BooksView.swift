@@ -79,7 +79,7 @@ struct BooksView: View {
             model.add(books)
             return !books.isEmpty
         }
-        .confirmationDialog("Delete “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { book in
+        .alert("Delete “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { book in
             Button("Delete", role: .destructive) { model.perform { try $0.delete(book: book.id) } }
         } message: { _ in Text("The book and your place in it are removed from Luthier. Words you saved stay, and so does the original file.") }
         .sheet(item: $editing) { BookEditor(book: $0) }

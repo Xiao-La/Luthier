@@ -39,6 +39,8 @@ extension View {
         frame(width: width).background(background)
         #else
         ScrollView { frame(maxWidth: 560).frame(maxWidth: .infinity) }.scrollBounceBehavior(.basedOnSize).background(background, ignoresSafeAreaEdges: .all).presentationSizing(.form.fitted(horizontal: false, vertical: true))
+            // Also what shows beside the keyboard as it moves.
+            .presentationBackground(background)
         #endif
     }
 
@@ -77,7 +79,7 @@ private struct FormSheet<Content: View>: View {
                 .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         }
         .foregroundStyle(theme.ink).tint(theme.accent).frame(idealHeight: 380)
-        .presentationSizing(.form.fitted(horizontal: false, vertical: true)).presentationDetents([.medium, .large])
+        .presentationSizing(.form.fitted(horizontal: false, vertical: true)).presentationDetents([.medium, .large]).presentationBackground(theme.paper)
     }
 }
 

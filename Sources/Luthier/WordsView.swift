@@ -58,7 +58,7 @@ struct WordsView: View {
         .onDeleteCommand { if !selection.isEmpty { deleting = selection } }
         .navigationSubtitle(rows.count.formatted())
         #endif
-        .confirmationDialog("Delete \(deleting?.count ?? 0) words?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { keys in
+        .alert("Delete \(deleting?.count ?? 0) words?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { keys in
             Button("Delete", role: .destructive) { model.perform { try $0.delete(terms: Array(keys)) }; selection = [] }
         } message: { _ in Text("Their translations and tags are lost, and the words count as new again.") }
         .navigationTitle("Words")
