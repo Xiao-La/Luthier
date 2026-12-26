@@ -96,6 +96,7 @@ struct WordPanel: View {
         let current = compact && notes ? shown.first : visible.first { $0.id == source } ?? visible.first ?? shown.first
         return VStack(spacing: 0) {
             if !squeezed {
+            ScrollViewReader { tabs in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
                     ForEach(shown) { s in
@@ -106,6 +107,10 @@ struct WordPanel: View {
                     }
                 }.padding(.horizontal, 10)
             }.padding(.bottom, 9)
+            // With many dictionaries the chosen one may be out of sight.
+            .onAppear { if let current { tabs.scrollTo(current.id) } }
+            .onChange(of: current?.id) { if let current { withAnimation { tabs.scrollTo(current.id) } } }
+            }
             theme.line.frame(height: 1)
             }
             Group {
@@ -121,7 +126,7 @@ struct WordPanel: View {
                 case .builtIn: BuiltInView(lookup: lookup, open: open).id(lookup.key)
                 case .wiktionary: WiktionaryView(lookup: lookup, open: open).id(lookup.key)
                 case .youdao: YoudaoView(lookup: lookup, open: open).id(lookup.key)
-                case .web: if let url = current.flatMap(dictionaries.webDictionary)?.url(for: lookup.query) { WebPage(url: url).id(current?.id) }
+                case .web: if let url = current.flatMap(dictionaries.webDictionary)?.url(for: lookup) { WebPage(url: url).id(current?.id) }
                 case .pictures: PicturesView(lookup: lookup).id(lookup.key)
                 case .sentences: SentencesView(word: lookup.key).id(lookup.key)
                 case nil: Text("Turn on a dictionary in Settings.").foregroundStyle(theme.muted).padding(16)

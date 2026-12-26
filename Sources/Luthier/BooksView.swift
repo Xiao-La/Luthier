@@ -287,7 +287,7 @@ private struct BookEditor: View {
                         try store.update(book)
                     }
                     dismiss()
-                }.disabled(book.title.trimmingCharacters(in: .whitespaces).isEmpty)
+                }.unavailable(book.title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .formSheet("Edit Book", width: 460)

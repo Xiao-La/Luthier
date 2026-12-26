@@ -98,6 +98,11 @@ private struct FittedSheet<Content: View>: View {
 }
 #endif
 
+extension View {
+    /// Disabled, and also looking so in the bar of a sheet, where the theme's colour would hide it.
+    func unavailable(_ on: Bool) -> some View { disabled(on).opacity(on && Device.isTouch ? 0.35 : 1) }
+}
+
 /// A box around a text field. All of it can be tapped to write, not just the line of text.
 struct FieldBox<Content: View>: View {
     @ViewBuilder let content: (FocusState<Bool>.Binding) -> Content

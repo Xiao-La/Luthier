@@ -15,6 +15,12 @@ struct WebDictionary: Codable, Hashable, Identifiable {
     var address: String
     var language = "en"
 
+    func url(for lookup: Lookup) -> URL? {
+        // It has pages only for base forms, and nothing for "rustling".
+        if address.contains("etymonline.com/word/"), let base = BuiltInDictionary.shared?.base(of: lookup.key) { return url(for: base) }
+        return url(for: lookup.query)
+    }
+
     func url(for word: String) -> URL? {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")

@@ -73,7 +73,7 @@ struct SettingsView: View {
                 link("Speech", "speaker.wave.2") { scrolling { SpeechSettings() } }
                 link("Library", "books.vertical") { scrolling { LibrarySettings() } }
             }.listRowBackground(theme.surface)
-            Section { Button("Keyboard Shortcuts") { model.showingShortcuts = true } } footer: { Text("For an iPad or iPhone with a keyboard.") }.listRowBackground(theme.surface)
+            Section { Button("Keyboard Shortcuts") { model.showingShortcuts = true } } footer: { Text("For an iPad or iPhone with a keyboard.").foregroundStyle(theme.muted) }.listRowBackground(theme.surface)
         }
         .scrollContentBackground(.hidden).navigationTitle("Settings")
     }
@@ -162,20 +162,23 @@ private struct DictionarySettings: View {
                     }
                     .swipeActions { if case .web = s.kind { Button("Remove", role: .destructive) { dictionaries.remove(s) } } }
                 }.onMove { dictionaries.move(from: $0, to: $1, for: language) }
-            } footer: { Text("Shown beside a word, in this order. Hold and drag to rearrange.") }.listRowBackground(theme.surface)
+            } footer: { Text("Shown beside a word, in this order. Hold and drag to rearrange.").foregroundStyle(theme.muted) }.listRowBackground(theme.surface)
             Section {
-                Menu("Add a Website") {
+                Menu {
                     ForEach(WebDictionary.suggestions(for: language).filter { w in !dictionaries.web.contains { $0.address == w.address && $0.language == w.language } }) { w in Button(w.name) { dictionaries.add(w) } }
                     Divider()
                     Button("Other Website…") { adding = true }
-                }
+                } label: {
+                    // The whole row opens it, not only the words.
+                    HStack { Text("Add a Website"); Spacer(); Image(systemName: "chevron.up.chevron.down").font(.system(size: 12)) }.contentShape(.rect)
+                }.accessibilityLabel("Add a Website")
                 Button("Add a Dictionary File…") { choosing = true }
                 if let problem { Text(problem).foregroundStyle(theme.danger).font(.system(size: 13)) }
-            } footer: { Text("“Apple” shows the dictionaries chosen in the Settings app, under General, Dictionary, where more can be downloaded for free. If you own one made for the Mac’s Dictionary app, such as Collins, put its .dictionary folder in Files and add it here.") }.listRowBackground(theme.surface)
+            } footer: { Text("“Apple” shows the dictionaries chosen in the Settings app, under General, Dictionary, where more can be downloaded for free. If you own one made for the Mac’s Dictionary app, such as Collins, put its .dictionary folder in Files and add it here.").foregroundStyle(theme.muted) }.listRowBackground(theme.surface)
             Section {
                 if language == .english { Picker("Built-in explains in", selection: $explainIn) { Text("Chinese and English").tag("both"); Text("Chinese").tag("zh"); Text("English").tag("en") } }
                 if language == .english { Picker("Translate sentences with", selection: $translator) { Text("Youdao (Chinese, online)").tag("youdao"); Text("\(Device.system) (offline)").tag("apple") } }
-            } footer: { if language != .english { Text("Sentences are translated by \(Device.system), on this \(Device.name).") } }.listRowBackground(theme.surface)
+            } footer: { if language != .english { Text("Sentences are translated by \(Device.system), on this \(Device.name).").foregroundStyle(theme.muted) } }.listRowBackground(theme.surface)
         }.scrollContentBackground(.hidden)
     }
     #endif
@@ -207,7 +210,7 @@ private struct WebDictionaryEditor: View {
         .formStyle(.grouped)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) { Button("Add") { Dictionaries.shared.add(WebDictionary(name: name, address: address, language: language.code)); dismiss() }.disabled(!valid) }
+            ToolbarItem(placement: .confirmationAction) { Button("Add") { Dictionaries.shared.add(WebDictionary(name: name, address: address, language: language.code)); dismiss() }.unavailable(!valid) }
         }
         #if !os(macOS)
         .textInputAutocapitalization(.never).autocorrectionDisabled()
