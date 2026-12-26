@@ -27,6 +27,12 @@ The app isn't notarized by Apple, so the first time macOS refuses to open it. Go
 
 There is no download yet. With Xcode, open `iOS/Luthier.xcodeproj`, choose your Apple ID under Signing & Capabilities (a free one works, for seven days at a time), change the bundle identifier if Xcode says it is taken, and run it on your device. Needs iOS or iPadOS 18.
 
+With a free Apple ID, the app stops opening after seven days until it is signed again. `Scripts/renew.sh` can do that from the Mac by itself, over Wi-Fi:
+
+    Scripts/renew.sh setup TEAM DEVICE...
+
+It checks every hour while the Mac is awake, and renews about three days after the last time, when the device is in reach and Luthier isn't open on it. The top of the script explains the rest.
+
 Tap a word to look it up, hold and drag for several, and swipe or tap beside the text to turn the page.
 
 ## Build
