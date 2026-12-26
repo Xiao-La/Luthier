@@ -8,6 +8,8 @@ struct Lookup: Equatable {
     var range: NSRange, rect: CGRect
     /// Longer selections are for translating, highlighting and copying rather than for a dictionary.
     var isPassage = false
+    /// How far into the sentence the word stands.
+    var offset = 0
     var language: Language { Language(ofKey: key) }
     /// The word as dictionaries list it, and as it stands in the text where capitals matter.
     var word: String { Language.word(ofKey: key) }
@@ -242,7 +244,8 @@ struct ReaderView: View {
     private func select(_ hit: PageCanvas.Hit, _ s: Screen) {
         let text = (s.section.text as NSString).substring(with: hit.range), key = Tokenizer.key(text, language: book.language)
         let passage = s.tokens.count { NSIntersectionRange($0.range, hit.range).length > 0 } > 7 || text.contains("\n")
-        lookup = Lookup(key: key, text: text, sentence: passage ? text : Tokenizer.sentence(in: s.section.text, at: hit.range.location, language: book.language), range: hit.range, rect: hit.rect, isPassage: passage)
+        let place = passage ? (text: text, offset: 0) : Tokenizer.sentence(around: hit.range.location, in: s.section.text, language: book.language)
+        lookup = Lookup(key: key, text: text, sentence: place.text, range: hit.range, rect: hit.rect, isPassage: passage, offset: place.offset)
         translating = passage
         hovered = nil
     }

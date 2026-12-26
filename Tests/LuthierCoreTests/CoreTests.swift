@@ -192,7 +192,7 @@ private let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponen
 
 @Test func builtInDictionary() throws {
     let d = try BuiltInDictionary(resources.appending(path: "dictionary.db"))
-    #expect(d.lookup("Went").map(\.word) == ["went", "go"])
+    #expect(d.lookup("Went").map(\.word) == ["go"])
     #expect(d.lookup("gossiped").last?.word == "gossip")
     #expect(d.lookup("upside down").first?.chinese.isEmpty == false)
     #expect(d.lookup("zzqxv").isEmpty)
@@ -339,6 +339,70 @@ private func split(_ s: String, _ tag: String) -> [String] { Tokenizer.tokens(in
         for (tag, word) in [("zh-Hans", "故乡"), ("fr", "maison"), ("de", "Haus"), ("ja", "猫"), ("es", "casa")] where !d.languages.isEmpty && d.covers(Language(tag)) {
             let n = try d.lookup(word, language: Language(tag)).joined().count
             print("INSTALLED", d.name, tag, word, n)
+        }
+    }
+}
+
+@Test func builtInEntryLayout() throws {
+    let l = EntryLayout(chinese: ["n. 跑, 赛跑, (跑步的)路程, 跑", "vi. 跑", "vt. 使跑", "run的过去式和过去分词", "[计] 运行"],
+                        english: BuiltInDictionary.senses("n a regular trip\nv. t. To move quickly; as, he ran to\nMr. Smith. -- opposed to walk.\nimp. of Run\nstill skipped\nn. (physics) a thing\nn. See Go."))
+    #expect(l.forms == ["past tense and past participle of run"])
+    #expect(l.groups.map(\.part) == ["noun", "verb"])
+    #expect(l.groups[0].chinese == [.init(label: "", words: ["跑", "赛跑", "(跑步的)路程"])])
+    #expect(l.groups[0].english == [.init(text: "a regular trip"), .init(field: "physics", text: "a thing")])
+    #expect(l.groups[1].chinese.map(\.label) == ["vi.", "vt."])
+    #expect(l.groups[1].english == [.init(text: "To move quickly", example: "he ran to Mr. Smith. – opposed to walk.")])
+    #expect(l.fields == [.init(name: "计", words: ["运行"])])
+    #expect(EntryLayout.phonetic("ˈbjuːtiful") == "ˈbjuːtɪfʊl")
+    #expect(EntryLayout.phonetic("ˈdeizi") == "ˈdeɪzi")
+    #expect(["liːd. led", "liv.laiv", ".kjuəriˈɒsiti", "ˈk\\\\\\\\ːtsi", "ˈəjvədrɑːft; (?@) -dræft", "ˈriəlaizˌˈriː-", "^ɔd", "gou"].map(EntryLayout.phonetic) == ["liːd, led", "lɪv, laɪv", "ˌkjʊərɪˈɒsɪti", "ˈkɜːtsi", "ˈəʊvədrɑːft", "ˈrɪəlaɪz", "ɡɒd", "ɡəʊ"])
+    var t = Meanings.toggle("跑", in: "")
+    t = Meanings.toggle("赛跑", in: t); t = Meanings.toggle("a trip, by bus or train", in: t)
+    #expect(t == "跑, 赛跑\na trip, by bus or train")
+    #expect(Meanings.contains("跑", in: t) && !Meanings.contains("赛", in: t))
+    t = Meanings.toggle("跑", in: t)
+    #expect(t == "赛跑\na trip, by bus or train")
+    #expect(Meanings.toggle("赛跑", in: Meanings.toggle("a trip, by bus or train", in: t)) == "")
+    // Every entry of the real dictionary can be laid out, and nothing the reader needs is lost.
+    let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../Resources"), d = try BuiltInDictionary(resources.appending(path: "dictionary.db"))
+    // What a reader most likely means comes first.
+    #expect(["fell", "saw", "went", "glasses", "better", "feeling", "leaves"].map { d.lookup($0).map(\.word) } == [["fall", "fell"], ["see", "saw"], ["go"], ["glasses", "glass"], ["better", "good"], ["feeling", "feel"], ["leaves", "leave", "leaf"]])
+    #expect(d.lookup("wound", as: "noun").map(\.forms.count) == [0, 1])
+    #expect(d.phonetic(of: "fell") == "fel" && d.phonetic(of: "went") == "went")
+    #expect(d.lookup("went")[0].forms == ["past tense of go"])
+    // The sentence decides between a word and a form of another.
+    func first(_ word: String, _ sentence: String) -> [String] { d.lookup(word, as: PartOfSpeech.of(word, in: sentence)).prefix(1).flatMap { [$0.word, $0.layout.groups[0].part] } }
+    #expect(first("wound", "The wound on his arm would not heal.") == ["wound", "noun"])
+    let two = "  He had wound the clock. He had wound it, and the wound on his hand hurt."
+    let place = Tokenizer.sentence(around: 51, in: two)
+    #expect((two as NSString).substring(with: NSRange(location: 51, length: 5)) == "wound" && place.text.hasPrefix("He had wound it"))
+    #expect(PartOfSpeech.of("wound", in: place.text, at: place.offset) == "noun")
+    #expect(PartOfSpeech.of("wound", in: place.text) == "verb")
+    #expect(first("saw", "She saw a white rabbit.") == ["see", "verb"])
+    #expect(first("still", "The door was still locked.") == ["still", "adverb"])
+    #expect(first("fell", "Either the well was very deep, or she fell very slowly.") == ["fall", "verb"])
+    #expect(!d.lookup("lie").flatMap(\.layout.groups).flatMap(\.english).contains { $0.text.contains("Norwegian") })
+    let words = d.common(6000), parts = 8
+    DispatchQueue.concurrentPerform(iterations: parts) { n in
+        for i in stride(from: n, to: words.count, by: parts) {
+            for e in d.lookup(words[i]) {
+                let l = e.layout
+                if l.groups.isEmpty && l.forms.isEmpty && l.fields.isEmpty { Issue.record("Nothing left of \(words[i]): \(e.chinese) \(e.english)") }
+            }
+        }
+    }
+}
+
+/// Prints entries as they are shown, for reading through: WORDS="fell curiosity" Scripts/test.sh
+@Test func printEntries() throws {
+    guard let words = ProcessInfo.processInfo.environment["WORDS"] else { return }
+    let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../Resources"), d = try BuiltInDictionary(resources.appending(path: "dictionary.db"))
+    for w in words.split(separator: words.contains(",") ? "," : " ") {
+        print("=== \(w)")
+        for e in d.lookup(String(w), as: nil) {
+            print("  \(e.word) /\(e.phonetic)/ \(e.rank ?? 0) \(e.forms)")
+            for g in e.layout.groups { print("   \(g.short)", g.chinese.map { $0.label + $0.words.joined(separator: " | ") }); for m in g.english.prefix(4) { print("      -", m.field.isEmpty ? "" : "[\(m.field)]", m.text, m.example.isEmpty ? "" : "  e.g. " + m.example) } }
+            for f in e.layout.fields { print("   [\(f.name)]", f.words.joined(separator: " | ")) }
         }
     }
 }

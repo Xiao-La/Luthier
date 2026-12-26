@@ -69,7 +69,11 @@ final class AppModel {
         do { store = try Store() } catch { message = Message(title: "Luthier can’t open its library", text: error.localizedDescription) }
         _ = Dictionaries.shared
         #if DRIVER
-        if let path = ProcessInfo.processInfo.environment["LUTHIER_DRIVER"] { TestDriver.start(path) }
+        if let path = ProcessInfo.processInfo.environment["LUTHIER_DRIVER"] { TestDriver.start(path)
+            #if os(macOS)
+            TestDriver.model = self
+            #endif
+        }
         #endif
     }
 
@@ -91,6 +95,8 @@ final class AppModel {
                     let book = try await Task.detached { try BookImport.read(url) }.value
                     if store?.books.contains(where: { $0.title == book.book.title && $0.wordCount == book.book.wordCount }) == true { problems.append("“\(book.book.title)” is already in your library."); continue }
                     try store?.add(book)
+                    // Opened from elsewhere while another book is being read.
+                    if reading != nil { reading = book.book.id }
                 } catch { problems.append("\(url.lastPathComponent): \(error.localizedDescription)") }
             }
             busy = nil
@@ -107,13 +113,23 @@ final class AppModel {
         do {
             try Data(text.utf8).write(to: file)
             var book = try BookImport.read(file)
-            let first = text.split(whereSeparator: \.isNewline).first.map { String($0.prefix(60)) } ?? "Text"
+            let first = text.split(whereSeparator: \.isNewline).first.map { Self.title(from: String($0)) } ?? "Text"
             book.book.title = title.trimmingCharacters(in: .whitespaces).isEmpty ? first : title
             book.book.source = ""
             try store?.add(book)
             section = .books
+            // Pasted to be read now.
+            reading = book.book.id
             askLevel()
         } catch { message = Message(title: "The text wasn’t added", text: error.localizedDescription) }
+    }
+
+    /// The start of a text, cut between words.
+    private static func title(from line: String) -> String {
+        let line = line.trimmingCharacters(in: .whitespaces)
+        guard line.count > 50 else { return line }
+        let start = line.prefix(50)
+        return (start.lastIndex(of: " ").map { start[..<$0] } ?? start).trimmingCharacters(in: .whitespaces.union(.punctuationCharacters)) + "…"
     }
 
     /// Once, when someone starts without any words.
@@ -135,10 +151,11 @@ final class AppModel {
         Task {
             var cards: [Card] = []
             for t in words {
-                let entry = t.language == .english ? BuiltInDictionary.shared?.lookup(t.key).first : nil, example = store.examples(of: t.key, limit: 1, pages: 12).first
+                let english = t.language == .english ? BuiltInDictionary.shared : nil, example = store.examples(of: t.key, limit: 1, pages: 12).first
+                let entry = english?.lookup(t.key, as: example.flatMap { PartOfSpeech.of(t.text, in: $0.sentence) }).first
                 let meaning = store.meaning(of: t)
                 cards.append(Card(term: t, meaning: meaning.isEmpty ? (entry.map { ($0.chinese.isEmpty || !Dictionaries.readsChinese ? $0.english : $0.chinese).joined(separator: "\n") } ?? "") : meaning,
-                                  phonetic: entry?.phonetic ?? t.language.reading(of: t.text) ?? "", sentence: example?.sentence ?? "", source: example?.book ?? "", picture: store.pictureKey(for: t).flatMap { store.picture(for: $0) }))
+                                  phonetic: english?.phonetic(of: t.key) ?? t.language.reading(of: t.text) ?? "", sentence: example?.sentence ?? "", source: example?.book ?? "", picture: store.pictureKey(for: t).flatMap { store.picture(for: $0) }))
                 await Task.yield()
             }
             let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).apkg")

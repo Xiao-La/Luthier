@@ -64,15 +64,21 @@ public enum Tokenizer {
 
     /// The sentence around a position, for translation and examples.
     public static func sentence(in text: String, at location: Int, language: Language = .english) -> String {
+        sentence(around: location, in: text, language: language).text
+    }
+
+    /// The sentence at a place, and how far into it that place is.
+    public static func sentence(around location: Int, in text: String, language: Language = .english) -> (text: String, offset: Int) {
         let s = text as NSString
-        guard location < s.length else { return "" }
+        guard location < s.length else { return ("", 0) }
         let paragraph = s.paragraphRange(for: NSRange(location: location, length: 0))
         var found = paragraph
         for range in sentences(in: s.substring(with: paragraph), language: language) {
             let r = NSRange(location: range.location + paragraph.location, length: range.length)
             if NSLocationInRange(location, r) { found = r; break }
         }
-        return s.substring(with: found).trimmingCharacters(in: .whitespacesAndNewlines)
+        let whole = s.substring(with: found), margin = whole.prefix { $0.isWhitespace }.utf16.count
+        return (whole.trimmingCharacters(in: .whitespacesAndNewlines), max(0, location - found.location - margin))
     }
 
     private static let lock = NSLock()

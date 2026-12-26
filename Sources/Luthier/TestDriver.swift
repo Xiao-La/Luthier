@@ -4,6 +4,7 @@ import AppKit
 /// Test builds only: carries out "click x y", "drag x y x y" and "key text" lines written to a file,
 /// as real events inside the app, so a check doesn't take over the mouse. Positions count from the window's top left.
 @MainActor enum TestDriver {
+    static weak var model: AppModel?
     static func start(_ path: String) {
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
             MainActor.assumeIsolated {
@@ -34,6 +35,7 @@ import AppKit
                 NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                  context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!, atStart: false)
             }
+        case "export": if let model, let store = model.store { model.export(Array(store.terms.values.filter { !$0.translation.isEmpty || $0.status.rawValue < 6 }), anki: words[1] == "anki") }
         case "size": window.setContentSize(CGSize(width: n[0], height: n[1]))
         case "theme":
             let dark = ["night", "black"].contains(words[1])
