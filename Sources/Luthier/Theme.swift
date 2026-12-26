@@ -117,6 +117,12 @@ struct PillButton: ButtonStyle {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether the window is as narrow as a phone.
+    var isNarrow: Bool { get { self[NarrowKey.self] } set { self[NarrowKey.self] = newValue } }
+}
+private struct NarrowKey: EnvironmentKey { static let defaultValue = false }
+
 /// A round button with a symbol.
 struct IconButton: View {
     let name: String, icon: String
@@ -125,7 +131,7 @@ struct IconButton: View {
     @Environment(\.theme) private var theme
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).frame(width: 28, height: 28)
+            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).frame(width: Device.isTouch ? 34 : 28, height: Device.isTouch ? 34 : 28)
                 .foregroundStyle(active ? theme.onAccent : theme.ink).background(active ? theme.accent : theme.fill, in: .circle).contentShape(.circle)
         }.buttonStyle(.plain).help(name).accessibilityLabel(name)
     }

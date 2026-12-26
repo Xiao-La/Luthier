@@ -48,3 +48,53 @@ import AppKit
     }
 }
 #endif
+
+#if DRIVER && !os(macOS)
+import UIKit
+
+/// The same for the touch interface when it runs as a Mac app: sets the window to a device's size and acts on the page.
+@MainActor enum TestDriver {
+    static func start(_ path: String) {
+        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard let text = try? String(contentsOfFile: path, encoding: .utf8), !text.isEmpty else { return }
+                try? "".write(toFile: path, atomically: true, encoding: .utf8)
+                for line in text.split(separator: "\n") { run(line.split(separator: " ").map(String.init)) }
+            }
+        }
+    }
+
+    private static func run(_ words: [String]) {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first, let window = scene.keyWindow ?? scene.windows.first else { return }
+        let n = words.dropFirst().compactMap(Double.init)
+        switch words[0] {
+        case "size":
+            let size = CGSize(width: n[0], height: n[1])
+            scene.sizeRestrictions?.minimumSize = CGSize(width: 200, height: 200)
+            window.traitOverrides.horizontalSizeClass = n[0] < 600 ? .compact : .regular
+            window.traitOverrides.verticalSizeClass = n[1] < 480 ? .compact : .regular
+            #if targetEnvironment(macCatalyst)
+            scene.requestGeometryUpdate(.Mac(systemFrame: CGRect(origin: CGPoint(x: 60, y: 60), size: CGSize(width: n[0] * 0.77, height: n[1] * 0.77))))
+            #endif
+        case "theme": UserDefaults.standard.set(false, forKey: "followSystem"); UserDefaults.standard.set(words[1] == "night" || words[1] == "black", forKey: "prefersDark"); UserDefaults.standard.set(words[1], forKey: words[1] == "night" || words[1] == "black" ? "darkTheme" : "lightTheme")
+        default: page(in: window)?.test(words[0], n)
+        }
+    }
+
+    private static func page(in view: UIView) -> PageView? { view as? PageView ?? view.subviews.lazy.compactMap(page(in:)).first }
+}
+
+extension PageView {
+    /// Finds the word by its place in the visible text: "word 12", or "words 12 16".
+    func test(_ name: String, _ n: [Double]) {
+        switch name {
+        case "word": page.onHit(page.hit(page.tokens[Int(n[0])].range), nil)
+        case "words": page.onHit(page.words(from: page.tokens[Int(n[0])].range.location, to: page.tokens[Int(n[1])].range.location).map(page.hit), nil)
+        case "next": page.onKey(.next)
+        case "back": page.onKey(.previous)
+        case "close": page.onKey(.escape)
+        default: break
+        }
+    }
+}
+#endif

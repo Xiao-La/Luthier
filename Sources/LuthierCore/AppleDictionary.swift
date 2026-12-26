@@ -29,21 +29,20 @@ public final class AppleDictionary: @unchecked Sendable {
 
     /// Dictionaries for the Dictionary app: those Apple offers there as free downloads, and any others that were installed.
     public static func installed(also extra: URL? = nil) -> [AppleDictionary] {
-        #if os(macOS)
         let files = FileManager.default
-        var folders = [URL.libraryDirectory.appending(path: "Dictionaries"), URL(fileURLWithPath: "/Library/Dictionaries")]
+        var folders: [URL] = [], seen = Set<String>()
+        #if os(macOS)
+        folders = [URL.libraryDirectory.appending(path: "Dictionaries"), URL(fileURLWithPath: "/Library/Dictionaries")]
         let assets = URL(fileURLWithPath: "/System/Library/AssetsV2")
         for kind in (try? files.contentsOfDirectory(at: assets, includingPropertiesForKeys: nil)) ?? [] where kind.lastPathComponent.hasPrefix("com_apple_MobileAsset_DictionaryServices_dictionary") {
             folders += ((try? files.contentsOfDirectory(at: kind, includingPropertiesForKeys: nil)) ?? []).map { $0.appending(path: "AssetData") }
         }
+        #endif
+        // Other devices have only those the reader added.
         if let extra { folders.insert(extra, at: 0) }
-        var seen = Set<String>()
         return folders.flatMap { (try? files.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
             .filter { $0.pathExtension == "dictionary" }.sorted { $0.lastPathComponent < $1.lastPathComponent }.map(AppleDictionary.init)
             .filter { files.isReadableFile(atPath: $0.resources.appending(path: "KeyText.data").path) && seen.insert($0.id).inserted }
-        #else
-        return []
-        #endif
     }
 
     private func loaded(latin: Bool) throws -> [String: [Reference]] {

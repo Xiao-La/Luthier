@@ -5,12 +5,14 @@ let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 func color(_ h: Int, _ a: CGFloat = 1) -> NSColor { NSColor(srgbRed: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: a) }
 
-func draw(_ px: Int) -> Data {
+func draw(_ px: Int, full: Bool = false) -> Data {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     let t = NSAffineTransform(); t.scale(by: CGFloat(px) / 1024); t.concat()
-    let tile = NSBezierPath(roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 186, yRadius: 186)
+    // iOS cuts the corners itself.
+    let tile = full ? NSBezierPath(rect: NSRect(x: 0, y: 0, width: 1024, height: 1024)) : NSBezierPath(roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 186, yRadius: 186)
     NSGradient(starting: color(0xFBF5E8), ending: color(0xEBDDC0))!.draw(in: tile, angle: -90)
+    if full { let t = NSAffineTransform(); t.translateX(by: 512, yBy: 512); t.scale(by: 1.16); t.translateX(by: -512, yBy: -512); t.concat() }
     // A lute's body: a pear with the neck going up.
     let body = NSBezierPath()
     body.move(to: NSPoint(x: 512, y: 700))
@@ -29,8 +31,15 @@ func draw(_ px: Int) -> Data {
     line(394, 364, 236, paper)
     line(424, 296, 150, paper)
     NSGraphicsContext.current!.flushGraphics()
+    if full {
+        // The App Store wants no transparency at all.
+        let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        c.draw(rep.cgImage!, in: CGRect(x: 0, y: 0, width: px, height: px))
+        return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!
+    }
     return rep.representation(using: .png, properties: [:])!
 }
+if CommandLine.arguments.count > 2 { try draw(1024, full: true).write(to: folder.appending(path: "AppIcon.png")); exit(0) }
 for s in [16, 32, 128, 256, 512] {
     try draw(s).write(to: folder.appending(path: "icon_\(s)x\(s).png"))
     try draw(s * 2).write(to: folder.appending(path: "icon_\(s)x\(s)@2x.png"))

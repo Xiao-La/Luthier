@@ -27,6 +27,15 @@ struct AppleDictionaryView: View {
     }
 }
 
+#if !os(macOS)
+/// The dictionaries that come with iOS, chosen in Settings > General > Dictionary.
+struct SystemDictionaryView: UIViewControllerRepresentable {
+    let word: String
+    func makeUIViewController(context: Context) -> UIReferenceLibraryViewController { UIReferenceLibraryViewController(term: word) }
+    func updateUIViewController(_: UIReferenceLibraryViewController, context: Context) {}
+}
+#endif
+
 /// A web page, for the online Harry Potter lexicon.
 struct WebPage: View {
     let url: URL

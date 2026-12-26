@@ -1,6 +1,6 @@
 # Luthier
 
-A native Mac app for reading books in the language you are learning. Click a word to look it up, note how well you know it, and watch the highlights thin out as you read on.
+A native app for Mac, iPad and iPhone, for reading books in the language you are learning. Click or tap a word to look it up, note how well you know it, and watch the highlights thin out as you read on.
 
 ![A page with a word looked up](docs/paper.jpg)
 ![The same book at night](docs/night.jpg)
@@ -22,16 +22,23 @@ Needs macOS 15 or later. Open the `.dmg` and drag Luthier to Applications.
 
 The app isn't notarized by Apple, so the first time macOS refuses to open it. Go to System Settings, Privacy & Security, and choose Open Anyway.
 
+### iPhone and iPad
+
+There is no download yet. With Xcode, open `iOS/Luthier.xcodeproj`, choose your Apple ID under Signing & Capabilities (a free one works, for seven days at a time), change the bundle identifier if Xcode says it is taken, and run it on your device. Needs iOS or iPadOS 18.
+
+Tap a word to look it up, hold and drag for several, and swipe or tap beside the text to turn the page.
+
 ## Build
 
     Scripts/build.sh      # build/Luthier.app, for this Mac
     Scripts/release.sh    # build/Luthier-<version>.dmg, for Apple silicon and Intel
     Scripts/test.sh
 
-Apple's command line tools are enough; Xcode isn't needed. `LUTE_DB`, `EPUB` and `LANGS` can point `test.sh` to real files for more checks.
+For the Mac, Apple's command line tools are enough; Xcode isn't needed. `Scripts/touch.sh` even compiles the iPhone and iPad interface as a Mac app to try it. `LUTE_DB`, `EPUB` and `LANGS` can point `test.sh` to real files for more checks.
 
-- `Sources/LuthierCore`: library, words, languages, import, dictionaries. No interface code, so an iPad app can share it.
-- `Sources/Luthier`: the interface, in SwiftUI. The page itself (`PageCanvas.swift`) uses AppKit and still needs a UIKit version.
+- `Sources/LuthierCore`: library, words, languages, import, dictionaries. No interface code.
+- `Sources/Luthier`: the interface, in SwiftUI, for all devices. The page itself (`PageCanvas.swift`) has an AppKit and a UIKit version.
+- `iOS`: the Xcode project, icon and settings for iPhone and iPad.
 - `Scripts/dictionary.py`: makes `Resources/dictionary.db` from ECDICT.
 
 ## Your data

@@ -15,6 +15,7 @@ struct BooksView: View {
     @State private var deleting: Book?
     @State private var editing: Book?
     @AppStorage("showCovers") private var covers = false
+    @State private var narrow = false
 
     private var store: Store { model.store! }
 
@@ -41,6 +42,8 @@ struct BooksView: View {
             if store.books.isEmpty { empty } else { list }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { narrow = $0 }
+        .environment(\.isNarrow, narrow)
         .navigationTitle(showingArchived ? "Archived" : "Books")
         .searchable(text: $search, prompt: "Search")
         .toolbar {
@@ -76,12 +79,13 @@ struct BooksView: View {
     private var empty: some View {
         VStack(spacing: 14) {
             Text("No books yet").font(.custom("Georgia", size: 26))
-            Text("Add EPUB or text files, or drop them here.").foregroundStyle(theme.muted)
-            HStack(spacing: 10) {
+            Text(Device.name == "iPhone" ? "Add EPUB or text files." : "Add EPUB or text files, or drop them here.").foregroundStyle(theme.muted)
+            let row = Group {
                 if model.hasLute { Button("Import from Lute") { model.importLute() }.buttonStyle(PillButton(prominent: true)) }
                 Button("Add Books…") { model.choosingFiles = true }.buttonStyle(PillButton(prominent: !model.hasLute))
                 Button("Try a Sample") { model.addSample() }.buttonStyle(PillButton())
-            }.padding(.top, 8)
+            }
+            ViewThatFits(in: .horizontal) { HStack(spacing: 10) { row }; VStack(spacing: 10) { row } }.padding(.top, 8)
         }
     }
 
@@ -94,7 +98,7 @@ struct BooksView: View {
                     Text(search.isEmpty ? "No archived books." : "No books match “\(search)”.").foregroundStyle(theme.muted).padding(.vertical, 24)
                 }
                 if covers {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 190), spacing: 28, alignment: .top)], alignment: .leading, spacing: 30) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: narrow ? 100 : 140, maximum: 190), spacing: narrow ? 18 : 28, alignment: .top)], alignment: .leading, spacing: 30) {
                         ForEach(books) { book in BookTile(book: book, delete: { deleting = book }, edit: { editing = book }) }
                     }.padding(.top, 18)
                 } else { ForEach(books) { book in
@@ -102,7 +106,7 @@ struct BooksView: View {
                     if book.id != books.last?.id { theme.line.frame(height: 1) }
                 } }
             }
-            .frame(maxWidth: 1000).padding(.horizontal, 36).padding(.vertical, 20)
+            .frame(maxWidth: 1000).padding(.horizontal, narrow ? 20 : 36).padding(.vertical, narrow ? 12 : 20)
             .frame(maxWidth: .infinity)
         }
     }
@@ -112,21 +116,22 @@ private struct ContinueReading: View {
     let book: Book
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.isNarrow) private var narrow
 
     var body: some View {
         Button { model.reading = book.id } label: {
             HStack(spacing: 32) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Continue Reading").font(.system(size: 13)).foregroundStyle(theme.muted)
-                    Text(book.title).font(.custom("Georgia", size: 28)).padding(.top, 4).padding(.bottom, 14)
+                    Text(book.title).font(.custom("Georgia", size: narrow ? 23 : 28)).multilineTextAlignment(.leading).padding(.top, 4).padding(.bottom, 14)
                     GeometryReader { g in
                         Capsule().fill(theme.ink.opacity(0.12))
                             .overlay(alignment: .leading) { Capsule().fill(theme.accent).frame(width: max(6, g.size.width * Double(book.page) / Double(max(1, book.pageCount)))) }
                     }.frame(height: 4)
                     Text("Page \(book.page) of \(book.pageCount)").font(.system(size: 13)).monospacedDigit().foregroundStyle(theme.muted).padding(.top, 8)
                 }
-                Text("Open").font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.onAccent)
-                    .padding(.horizontal, 22).padding(.vertical, 10).background(theme.accent, in: .capsule)
+                if !narrow { Text("Open").font(.system(size: 14, weight: .semibold)).foregroundStyle(theme.onAccent)
+                    .padding(.horizontal, 22).padding(.vertical, 10).background(theme.accent, in: .capsule) }
             }
             .contentShape(.rect)
         }
@@ -141,7 +146,7 @@ private struct BookRow: View {
     let book: Book, delete: () -> Void, edit: () -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @State private var hovering = false
+    @Environment(\.isNarrow) private var narrow
 
     private var details: String {
         var parts: [String] = []
@@ -156,11 +161,12 @@ private struct BookRow: View {
             Button { model.reading = book.id } label: {
                 HStack(spacing: 20) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(book.title).font(.custom("Georgia", size: 17)).foregroundStyle(theme.ink)
-                        Text(details).font(.system(size: 13)).monospacedDigit().foregroundStyle(theme.muted)
+                        Text(book.title).font(.custom("Georgia", size: 17)).foregroundStyle(theme.ink).multilineTextAlignment(.leading)
+                        Text(details).font(.system(size: 13)).monospacedDigit().foregroundStyle(theme.muted).multilineTextAlignment(.leading)
+                        if narrow, let store = model.store { CoverageBar(coverage: store.coverage(of: book.id)).frame(height: 6).padding(.top, 5) }
                     }
                     Spacer(minLength: 0)
-                    if let store = model.store { CoverageBar(coverage: store.coverage(of: book.id)).frame(width: 180, height: 7) }
+                    if !narrow, let store = model.store { CoverageBar(coverage: store.coverage(of: book.id)).frame(width: 180, height: 7) }
                 }
                 .padding(.vertical, 13).contentShape(.rect)
             }
@@ -258,7 +264,7 @@ private struct BookEditor: View {
             Picker("Language", selection: $book.language) { ForEach(languages) { Text($0.name).tag($0) } }
             if !book.source.isEmpty { LabeledContent("Source", value: book.source) }
         }
-        .formStyle(.grouped).frame(width: 460)
+        .formStyle(.grouped)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
@@ -271,6 +277,7 @@ private struct BookEditor: View {
                 }.disabled(book.title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
+        .formSheet("Edit Book", width: 460)
     }
 }
 
@@ -291,6 +298,6 @@ struct PasteTextView: View {
                 Button("Cancel") { dismiss() }.buttonStyle(PillButton()).keyboardShortcut(.cancelAction)
                 Button("Add") { model.add(text: text, title: title); dismiss() }.buttonStyle(PillButton(prominent: true)).disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-        }.font(.system(size: 14)).padding(24).frame(width: 520).background(theme.surface).foregroundStyle(theme.ink)
+        }.font(.system(size: 14)).padding(24).foregroundStyle(theme.ink).sheetSize(520, background: theme.surface)
     }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One tab beside a word.
 struct DictionarySource: Identifiable, Hashable {
-    enum Kind: Hashable { case builtIn, wiktionary, youdao, mac, web(String), pictures, sentences }
+    enum Kind: Hashable { case notes, system, builtIn, wiktionary, youdao, mac, web(String), pictures, sentences }
     let id: String, name: String, kind: Kind
     var note = ""
 }
@@ -82,12 +82,15 @@ hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [
     /// What can be shown for a language, in the reader's order. As in Lute, every language has its own dictionaries.
     func all(for language: Language) -> [DictionarySource] {
         let english = language == .english
-        var out = mac.filter { $0.covers(language) }.map { DictionarySource(id: "mac:" + $0.id, name: $0.name, kind: .mac, note: "From the Dictionary app") }
+        var out = mac.filter { $0.covers(language) }.map { DictionarySource(id: "mac:" + $0.id, name: $0.name, kind: .mac, note: Device.isTouch ? "Added by you" : "From the Dictionary app") }
         if english {
             if BuiltInDictionary.shared != nil { out.append(DictionarySource(id: "built-in", name: "Built-in", kind: .builtIn, note: "Chinese and English, works offline")) }
             out.append(DictionarySource(id: "youdao", name: "Youdao", kind: .youdao, note: "Chinese, online"))
         }
         out.append(DictionarySource(id: "wiktionary", name: "Wiktionary", kind: .wiktionary, note: "Explains in English, online"))
+        #if !os(macOS)
+        out.append(DictionarySource(id: "system", name: "Apple", kind: .system, note: "The dictionaries in \(Device.system), offline"))
+        #endif
         out.append(DictionarySource(id: "pictures", name: "Pictures", kind: .pictures, note: "Image search, online"))
         out += web.filter { $0.language == language.code }.map { DictionarySource(id: "web:" + $0.id, name: $0.name, kind: .web($0.id), note: URL(string: $0.address.replacingOccurrences(of: "%s", with: ""))?.host() ?? "") }
         out.append(DictionarySource(id: "sentences", name: "Sentences", kind: .sentences, note: "From your own books"))
@@ -126,6 +129,8 @@ hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [
 
     /// Copies a .dictionary bundle into Luthier's own folder.
     func install(_ url: URL) throws {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let files = FileManager.default, target = Self.folder.appending(path: url.lastPathComponent)
         guard url.pathExtension == "dictionary", files.isReadableFile(atPath: AppleDictionary(url).resources.appending(path: "KeyText.data").path)
         else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "This isn’t a dictionary that Luthier can read."]) }

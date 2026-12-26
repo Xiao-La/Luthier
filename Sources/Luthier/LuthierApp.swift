@@ -7,13 +7,7 @@ struct LuthierApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
-        Window("Luthier", id: "main") {
-            RootView()
-                .environment(model)
-                .frame(minWidth: 760, minHeight: 540)
-                .onOpenURL { model.add([$0]) }
-        }
-        .defaultSize(width: 1280, height: 860)
+        window
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Add Books…") { model.choosingFiles = true }.keyboardShortcut("o")
@@ -34,14 +28,27 @@ struct LuthierApp: App {
     }
 }
 
+extension LuthierApp {
+    private var root: some View { RootView().environment(model).onOpenURL { model.add([$0]) } }
+    #if os(macOS)
+    private var window: some Scene {
+        Window("Luthier", id: "main") { root.frame(minWidth: 760, minHeight: 540) }.defaultSize(width: 1280, height: 860)
+    }
+    #else
+    private var window: some Scene { WindowGroup { root } }
+    #endif
+}
+
+#if os(macOS)
 private struct ThemedSettings: View {
     private var themes = ThemeSettings()
     var body: some View { SettingsView().environment(\.theme, themes.name.theme) }
 }
+#endif
 
 @MainActor @Observable
 final class AppModel {
-    enum Section: Hashable { case books, words, activity }
+    enum Section: Hashable { case books, words, activity, settings }
 
     private(set) var store: Store?
     var section: Section? = .books
@@ -179,7 +186,11 @@ struct RootView: View {
         Group {
             if let store = model.store {
                 if let id = model.reading, let book = store.books.first(where: { $0.id == id }) {
+                    #if os(macOS)
                     ReaderView(book: book).id(id)
+                    #else
+                    NavigationStack { ReaderView(book: book) }.id(id)
+                    #endif
                 } else {
                     LibraryWindow()
                 }
@@ -211,7 +222,9 @@ struct RootView: View {
 struct LibraryWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
+    #if os(macOS)
     var body: some View {
         @Bindable var model = model
         NavigationSplitView {
@@ -224,20 +237,35 @@ struct LibraryWindow: View {
         } detail: {
             Group {
                 switch model.section ?? .books {
-                case .books: BooksView()
+                case .books, .settings: BooksView()
                 case .words: WordsView()
                 case .activity: StatsView()
                 }
             }
-            .background(theme.paper)
-            .toolbarBackground(theme.paper, for: .windowToolbar)
-            .overlay(alignment: .bottom) {
-                if let busy = model.busy {
-                    HStack(spacing: 10) { ProgressView().controlSize(.small); Text(busy) }
-                        .padding(.horizontal, 18).padding(.vertical, 10).background(theme.surface, in: .capsule)
-                        .shadow(color: .black.opacity(0.15), radius: 12, y: 4).padding(24)
-                }
-            }
+            .background(theme.paper).barBackground(theme.paper).overlay(alignment: .bottom) { busy }
+        }
+    }
+    #else
+    var body: some View {
+        TabView(selection: Binding(get: { model.section ?? .books }, set: { model.section = $0 })) {
+            Tab("Books", systemImage: "books.vertical", value: AppModel.Section.books) { page { BooksView() } }
+            Tab("Words", systemImage: "character.book.closed", value: AppModel.Section.words) { page { WordsView() } }
+            Tab("Activity", systemImage: "chart.bar", value: AppModel.Section.activity) { page { StatsView() } }
+            Tab("Settings", systemImage: "gearshape", value: AppModel.Section.settings) { page { SettingsView() } }
+        }
+    }
+    private func page(@ViewBuilder _ content: () -> some View) -> some View {
+        let c = content()
+        // On an iPad the tabs at the top already say where you are.
+        return NavigationStack { c.background(theme.paper, ignoresSafeAreaEdges: .all).barBackground(theme.paper).navigationBarTitleDisplayMode(sizeClass == .compact ? .large : .inline) }.overlay(alignment: .bottom) { busy }
+    }
+    #endif
+
+    @ViewBuilder private var busy: some View {
+        if let busy = model.busy {
+            HStack(spacing: 10) { ProgressView().controlSize(.small); Text(busy) }
+                .padding(.horizontal, 18).padding(.vertical, 10).background(theme.surface, in: .capsule)
+                .shadow(color: .black.opacity(0.15), radius: 12, y: 4).padding(24)
         }
     }
 }

@@ -48,6 +48,7 @@ struct TextStyleView: View {
     }
 }
 
+#if os(macOS)
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     var body: some View {
@@ -60,6 +61,29 @@ struct SettingsView: View {
         .frame(width: 540)
     }
 }
+#else
+struct SettingsView: View {
+    @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        List {
+            Section {
+                link("Reading", "textformat.size") { scrolling { TextStyleView().padding(24) } }
+                link("Dictionaries", "character.book.closed") { DictionarySettings() }
+                link("Speech", "speaker.wave.2") { scrolling { SpeechSettings() } }
+                link("Library", "books.vertical") { scrolling { LibrarySettings() } }
+            }.listRowBackground(theme.surface)
+            Section { Button("Keyboard Shortcuts") { model.showingShortcuts = true } } footer: { Text("For an iPad or iPhone with a keyboard.") }.listRowBackground(theme.surface)
+        }
+        .scrollContentBackground(.hidden).navigationTitle("Settings")
+    }
+
+    private func link(_ name: String, _ icon: String, @ViewBuilder _ page: @escaping () -> some View) -> some View {
+        NavigationLink { page().frame(maxWidth: .infinity, maxHeight: .infinity).background(theme.paper, ignoresSafeAreaEdges: .all).barBackground(theme.paper).navigationTitle(name).navigationBarTitleDisplayMode(.inline) } label: { Label(name, systemImage: icon) }
+    }
+    private func scrolling(_ content: () -> some View) -> some View { let c = content(); return ScrollView { c.frame(maxWidth: 620).frame(maxWidth: .infinity) } }
+}
+#endif
 
 /// Which language the settings below are for. Only shown once there are books in several.
 private struct LanguagePicker: View {
@@ -81,6 +105,17 @@ private struct DictionarySettings: View {
     private var language: Language { model.language }
 
     var body: some View {
+        content
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.item, .bundle, .package, .folder]) { if case .success(let url) = $0 { do { try dictionaries.install(url); problem = nil } catch { problem = error.localizedDescription } } }
+        .sheet(isPresented: $adding) { WebDictionaryEditor(language: language) }
+        #if os(macOS)
+        // Back from the Dictionary app, there may be new ones.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in dictionaries.reload() }
+        #endif
+    }
+
+    #if os(macOS)
+    private var content: some View {
         VStack(alignment: .leading, spacing: 14) {
             LanguagePicker()
             Text("Shown beside a word, in this order. Drag to rearrange.").foregroundStyle(.secondary)
@@ -111,16 +146,39 @@ private struct DictionarySettings: View {
             if let problem { Text(problem).foregroundStyle(.red).font(.system(size: 12)) }
             Divider()
             if language == .english { Picker("Built-in dictionary explains in", selection: $explainIn) { Text("Chinese and English").tag("both"); Text("Chinese").tag("zh"); Text("English").tag("en") }.fixedSize() }
-            if language == .english { Picker("Translate sentences with", selection: $translator) { Text("Youdao (Chinese, online)").tag("youdao"); Text("macOS (any language, on this Mac)").tag("apple") }.fixedSize() } else { Text("Sentences are translated by macOS, on this Mac.").foregroundStyle(.secondary) }
+            if language == .english { Picker("Translate sentences with", selection: $translator) { Text("Youdao (Chinese, online)").tag("youdao"); Text("\(Device.system) (any language, on this \(Device.name))").tag("apple") }.fixedSize() } else { Text("Sentences are translated by \(Device.system), on this \(Device.name).").foregroundStyle(.secondary) }
         }
         .padding(24)
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.item, .bundle, .package, .folder]) { if case .success(let url) = $0 { do { try dictionaries.install(url); problem = nil } catch { problem = error.localizedDescription } } }
-        .sheet(isPresented: $adding) { WebDictionaryEditor(language: language) }
-        #if os(macOS)
-        // Back from the Dictionary app, there may be new ones.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in dictionaries.reload() }
-        #endif
     }
+    #else
+    @Environment(\.theme) private var theme
+    private var content: some View {
+        List {
+            Section {
+                LanguagePicker()
+                ForEach(dictionaries.all(for: language)) { s in
+                    Toggle(isOn: Binding(get: { dictionaries.isVisible(s, for: language) }, set: { dictionaries.setVisible(s, $0, for: language) })) {
+                        VStack(alignment: .leading, spacing: 2) { Text(s.name); Text(s.note).font(.system(size: 13)).foregroundStyle(theme.muted) }
+                    }
+                    .swipeActions { if case .web = s.kind { Button("Remove", role: .destructive) { dictionaries.remove(s) } } }
+                }.onMove { dictionaries.move(from: $0, to: $1, for: language) }
+            } footer: { Text("Shown beside a word, in this order. Hold and drag to rearrange.") }.listRowBackground(theme.surface)
+            Section {
+                Menu("Add a Website") {
+                    ForEach(WebDictionary.suggestions(for: language).filter { w in !dictionaries.web.contains { $0.address == w.address && $0.language == w.language } }) { w in Button(w.name) { dictionaries.add(w) } }
+                    Divider()
+                    Button("Other Website…") { adding = true }
+                }
+                Button("Add a Dictionary File…") { choosing = true }
+                if let problem { Text(problem).foregroundStyle(theme.danger).font(.system(size: 13)) }
+            } footer: { Text("“Apple” shows the dictionaries chosen in the Settings app, under General, Dictionary, where more can be downloaded for free. If you own one made for the Mac’s Dictionary app, such as Collins, put its .dictionary folder in Files and add it here.") }.listRowBackground(theme.surface)
+            Section {
+                if language == .english { Picker("Built-in explains in", selection: $explainIn) { Text("Chinese and English").tag("both"); Text("Chinese").tag("zh"); Text("English").tag("en") } }
+                if language == .english { Picker("Translate sentences with", selection: $translator) { Text("Youdao (Chinese, online)").tag("youdao"); Text("\(Device.system) (offline)").tag("apple") } }
+            } footer: { if language != .english { Text("Sentences are translated by \(Device.system), on this \(Device.name).") } }.listRowBackground(theme.surface)
+        }.scrollContentBackground(.hidden)
+    }
+    #endif
 }
 
 extension Dictionaries {
@@ -143,11 +201,15 @@ private struct WebDictionaryEditor: View {
             TextField("Address", text: $address)
             Text("Look up a word on the website, copy the address, and put %s where the word is.").font(.system(size: 12)).foregroundStyle(.secondary)
         }
-        .formStyle(.grouped).frame(width: 460)
+        .formStyle(.grouped)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) { Button("Add") { Dictionaries.shared.add(WebDictionary(name: name, address: address, language: language.code)); dismiss() }.disabled(!valid) }
         }
+        #if !os(macOS)
+        .textInputAutocapitalization(.never).autocorrectionDisabled()
+        #endif
+        .formSheet("Add Website", width: 460)
     }
 }
 
@@ -163,9 +225,9 @@ private struct SpeechSettings: View {
                 Text("Automatic").tag("")
                 ForEach(voices, id: \.identifier) { v in Text("\(v.name) (\(Locale(identifier: "en").localizedString(forIdentifier: v.language) ?? v.language))\(v.quality == .default ? "" : ", high quality")").tag(v.identifier) }
             }
-            HStack { Text("Speed"); Slider(value: $rate, in: 0.6...1.3).frame(width: 220).accessibilityLabel("Speed") }
+            HStack { Text("Speed"); Slider(value: $rate, in: 0.6...1.3).frame(maxWidth: 220).accessibilityLabel("Speed") }
             Button("Play a Sample") { Speaker.shared.say(sample, language: model.language) }
-            Text("More natural voices can be downloaded for free in System Settings, under Accessibility, Spoken Content.").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("More natural voices can be downloaded for free in \(Device.isTouch ? "Settings" : "System Settings"), under Accessibility, \(Device.isTouch ? "Read & Speak" : "Spoken Content").").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(24).frame(maxWidth: .infinity, alignment: .leading).onChange(of: model.language, initial: true) {
             voices = Voice.available(for: model.language)
             voice = UserDefaults.standard.string(forKey: Voice.setting(for: model.language)) ?? ""
@@ -188,12 +250,14 @@ private struct LibrarySettings: View {
             text("Marks the most common English words as known, so only the less common ones are highlighted. Nothing you noted yourself changes.")
             Button("Set Vocabulary Level…") { model.choosingLevel = true }
             Divider().padding(.vertical, 4)
+            #if os(macOS)
             Text("Import from Lute").font(.headline)
             text("Brings in books, your place in them, words, pictures and web dictionaries. You can repeat it: the newer version of each word is kept, and Lute’s own data is never changed.")
             Button("Import from Lute…") { model.importLute() }.disabled(!model.hasLute)
             Divider().padding(.vertical, 4)
+            #endif
             Text("Your library").font(.headline)
-            text("Everything is stored on this Mac. A copy is kept for each of the last five days you used Luthier.")
+            text("Everything is stored on this \(Device.name). A copy is kept for each of the last five days you used Luthier.")
             #if os(macOS)
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Store.defaultFolder.appending(path: "library.db")]) }
             #endif
@@ -230,7 +294,7 @@ struct LevelView: View {
                 Button("Done") { model.setLevel(level); dismiss() }.buttonStyle(PillButton(prominent: true)).keyboardShortcut(.defaultAction)
             }.padding(.top, 16)
         }
-        .font(.system(size: 14)).padding(24).frame(width: 460).background(theme.surface).foregroundStyle(theme.ink)
+        .font(.system(size: 14)).padding(24).foregroundStyle(theme.ink).sheetSize(460, background: theme.surface)
     }
 }
 
@@ -244,6 +308,6 @@ struct ShortcutsView: View {
             Text("Keyboard Shortcuts").font(.custom("Georgia", size: 22)).padding(.bottom, 6)
             Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 9) { ForEach(keys, id: \.0) { k, about in GridRow { Text(k).fontWeight(.medium); Text(about).foregroundStyle(theme.muted) } } }
             HStack { Spacer(); Button("Done") { dismiss() }.buttonStyle(PillButton(prominent: true)).keyboardShortcut(.defaultAction) }.padding(.top, 10)
-        }.font(.system(size: 14)).padding(24).frame(width: 420).background(theme.surface).foregroundStyle(theme.ink)
+        }.font(.system(size: 14)).padding(24).foregroundStyle(theme.ink).sheetSize(420, background: theme.surface)
     }
 }

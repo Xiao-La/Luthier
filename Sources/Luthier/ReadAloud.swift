@@ -16,6 +16,13 @@ enum Voice {
         let all = available(for: language), near = place.map { p in all.filter { $0.language == p } } ?? all
         return near.first { $0.quality != .default } ?? place.flatMap(AVSpeechSynthesisVoice.init(language:)) ?? all.first
     }
+    /// Heard even when the phone is set to silent, and in the background.
+    static func prepare() {
+        #if !os(macOS)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+    }
     static func utterance(_ text: String, language: Language) -> AVSpeechUtterance {
         let u = AVSpeechUtterance(string: text), d = UserDefaults.standard
         u.voice = d.string(forKey: setting(for: language)).flatMap(AVSpeechSynthesisVoice.init(identifier:)) ?? usual(for: language)
@@ -39,6 +46,7 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate {
     override init() { super.init(); synthesizer.delegate = self }
 
     func speak(_ text: String, from start: Int, language: Language) {
+        Voice.prepare()
         // Same length, so positions still match: heading marks and pictures aren't read.
         let u = Voice.utterance(text.replacingOccurrences(of: "# ", with: "  ").replacingOccurrences(of: "\u{FFFC}", with: " "), language: language)
         current = u
@@ -62,6 +70,6 @@ final class ReadAloud: NSObject, AVSpeechSynthesizerDelegate {
     static let shared = Speaker()
     private let voice = AVSpeechSynthesizer()
     private var player: AVPlayer?
-    func say(_ text: String, language: Language) { voice.stopSpeaking(at: .immediate); voice.speak(Voice.utterance(text, language: language)) }
+    func say(_ text: String, language: Language) { Voice.prepare(); voice.stopSpeaking(at: .immediate); voice.speak(Voice.utterance(text, language: language)) }
     func play(_ url: URL) { player = AVPlayer(url: url); player?.play() }
 }

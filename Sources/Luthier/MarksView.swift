@@ -5,12 +5,15 @@ import SwiftUI
 struct MarksView: View {
     enum Tab: String, CaseIterable { case contents = "Contents", bookmarks = "Bookmarks", highlights = "Highlights" }
     let book: Book, go: (Int, Int) -> Void
+    /// The page slider, where the bar has no room for it.
+    var slider: AnyView?
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @State private var tab = Tab.contents
 
     var body: some View {
         VStack(spacing: 0) {
+            if let slider { slider.padding(.horizontal, 16).padding(.top, 22) }
             Picker("Show", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().padding(12)
             theme.line.frame(height: 1)
             switch tab {
@@ -18,7 +21,7 @@ struct MarksView: View {
             case .bookmarks: bookmarks
             case .highlights: highlights
             }
-        }.frame(width: 380, height: 480)
+        }.popoverSize(380, 480)
     }
 
     private var contents: some View {
@@ -48,7 +51,7 @@ struct MarksView: View {
         let marks = (model.store?.marks(in: book.id) ?? []).filter(\.isBookmark)
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if marks.isEmpty { note("Press B or ⌘D to bookmark the open page.") }
+                if marks.isEmpty { note(Device.isTouch ? "Tap the bookmark at the top to mark the open page." : "Press B or ⌘D to bookmark the open page.") }
                 ForEach(marks) { m in row(m) { Text(m.text).font(.custom("Georgia", size: 14)).lineLimit(2) } }
             }.padding(8)
         }
@@ -59,7 +62,7 @@ struct MarksView: View {
         return VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if marks.isEmpty { note("Drag over a passage, or click a word, then press H to highlight it.") }
+                    if marks.isEmpty { note(Device.isTouch ? "Hold and drag over a passage, or tap a word, then tap the pen to highlight it." : "Drag over a passage, or click a word, then press H to highlight it.") }
                     ForEach(marks) { m in
                         VStack(alignment: .leading, spacing: 0) {
                             row(m) { Text(m.text).font(.custom("Georgia", size: 14)).lineSpacing(2).lineLimit(5) }
@@ -131,7 +134,7 @@ struct SearchView: View {
                 }.padding(8)
             }
         }
-        .frame(width: 400, height: 460)
+        .popoverSize(400, 460)
         .onAppear { focused = true }
         .task(id: words) {
             try? await Task.sleep(for: .milliseconds(200))

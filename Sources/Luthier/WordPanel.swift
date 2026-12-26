@@ -24,12 +24,20 @@ struct WordPanel: View {
     private var roomAbove: CGFloat { word.minY - 22 }
     private var goesBelow: Bool { roomBelow >= full || roomBelow >= roomAbove }
 
+    /// On a phone the panel fills one half of the screen, the one without the word.
+    private var compact: Bool { window.width < 600 || low }
+    private var low: Bool { window.height < 460 && Device.isTouch }
+
     /// Shorter when there is little room, so it doesn't cover the word.
     private var size: CGSize {
-        CGSize(width: min(720, window.width - 24), height: min(translating ? 300 : full, max(260, goesBelow ? roomBelow : roomAbove), window.height - 24))
+        if low { return CGSize(width: min(440, window.width / 2 - 14), height: window.height - 12) }
+        if compact { return CGSize(width: window.width - 16, height: min(max(goesBelow ? roomBelow : roomAbove, 290), translating ? 300 : 430, window.height - 16)) }
+        return CGSize(width: min(720, window.width - 24), height: min(translating ? 300 : full, max(260, goesBelow ? roomBelow : roomAbove), window.height - 24))
     }
 
     private var position: CGPoint {
+        if low { return CGPoint(x: word.midX < window.width / 2 ? window.width - size.width - 8 : 8, y: 4) }
+        if compact { return CGPoint(x: 8, y: goesBelow ? window.height - size.height - 8 : 8) }
         let y = goesBelow ? word.maxY + 10 : word.minY - 10 - size.height
         return clamp(CGPoint(x: word.midX - size.width / 2 + moved.width + drag.width, y: y + moved.height + drag.height))
     }
@@ -40,7 +48,10 @@ struct WordPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if translating { PassageTranslation(sentence: lookup.sentence, language: lookup.language).id(lookup.sentence) } else {
+            if translating { PassageTranslation(sentence: lookup.sentence, language: lookup.language).id(lookup.sentence) } else if compact {
+                TermForm(lookup: lookup, part: .word).id(lookup.key)
+                dictionary.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
                 HStack(spacing: 0) {
                     TermForm(lookup: lookup).id(lookup.key).frame(width: 250)
                     theme.line.frame(width: 1)
@@ -71,7 +82,8 @@ struct WordPanel: View {
     }
 
     private var dictionary: some View {
-        let shown = dictionaries.visible(for: lookup.language), current = shown.first { $0.id == source } ?? shown.first
+        let visible = dictionaries.visible(for: lookup.language), shown = (compact ? [DictionarySource(id: "notes", name: "Notes", kind: .notes)] : []) + visible
+        let current = shown.first { $0.id == source } ?? visible.first ?? shown.first
         return VStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
@@ -87,6 +99,13 @@ struct WordPanel: View {
             Group {
                 switch current?.kind {
                 case .mac: if let d = current.flatMap(dictionaries.appleDictionary) { AppleDictionaryView(lookup: lookup, dictionary: d, open: open).id(d.id) }
+                case .notes: ScrollView { TermForm(lookup: lookup, part: .notes).padding(.top, 12) }.id(lookup.key)
+                case .system:
+                    #if os(macOS)
+                    EmptyView()
+                    #else
+                    SystemDictionaryView(word: lookup.query).id(lookup.key)
+                    #endif
                 case .builtIn: BuiltInView(lookup: lookup, open: open).id(lookup.key)
                 case .wiktionary: WiktionaryView(lookup: lookup, open: open).id(lookup.key)
                 case .youdao: YoudaoView(lookup: lookup, open: open).id(lookup.key)
@@ -102,7 +121,10 @@ struct WordPanel: View {
 
 /// Your notes on a word. Everything is saved as you type.
 struct TermForm: View {
+    enum Part { case all, word, notes }
     let lookup: Lookup
+    /// Where there is little room, the word and the notes are in different places.
+    var part = Part.all
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @State private var translation = ""
@@ -116,6 +138,19 @@ struct TermForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if part != .notes { word }
+            if part != .word { notes }
+        }
+        .textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).padding(.bottom, part == .word ? 10 : 14).padding(.top, 4)
+        .onAppear(perform: load)
+        // Another view, such as a dictionary, may add to the translation.
+        .onChange(of: term?.translation) { if let t = term?.translation, t != translation { translation = t } }
+        .onChange(of: translation) { if part != .word { save { $0.translation = translation } } }
+        .onChange(of: parent) { if part != .word { save { $0.parent = parent } } }
+        .onChange(of: tags) { if part != .word { save { $0.tags = tags.split(whereSeparator: { $0 == "," || $0 == "，" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } } } }
+    }
+
+    @ViewBuilder private var word: some View {
             HStack(alignment: .firstTextBaseline) {
                 Text(lookup.text).font(.custom("Georgia", size: 21)).lineLimit(2).textSelection(.enabled)
                 Spacer(minLength: 4)
@@ -128,6 +163,9 @@ struct TermForm: View {
                 statusButton(.known) { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)) }
                 statusButton(.ignored) { Image(systemName: "nosign").font(.system(size: 12, weight: .medium)) }
             }
+    }
+
+    @ViewBuilder private var notes: some View {
             field { TextField("Translation", text: $translation, axis: .vertical).lineLimit(3...6) }
             field {
                 HStack {
@@ -142,14 +180,6 @@ struct TermForm: View {
                 Button("Remove Word") { model.perform { try $0.delete(terms: [lookup.key]) }; load() }
                     .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(theme.danger).help("Forgets what you noted; the word counts as new again")
             }
-        }
-        .textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).padding(.bottom, 14).padding(.top, 4)
-        .onAppear(perform: load)
-        // Another view, such as a dictionary, may add to the translation.
-        .onChange(of: term?.translation) { if let t = term?.translation, t != translation { translation = t } }
-        .onChange(of: translation) { save { $0.translation = translation } }
-        .onChange(of: parent) { save { $0.parent = parent } }
-        .onChange(of: tags) { save { $0.tags = tags.split(whereSeparator: { $0 == "," || $0 == "，" }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } } }
     }
 
     /// The word's own picture, or its base form's.
@@ -195,7 +225,7 @@ struct TermForm: View {
             }
         } label: {
             label().font(.system(size: 13, weight: .semibold)).foregroundStyle(s == .ignored ? theme.ink : Theme.rgb(0x262523))
-                .frame(maxWidth: .infinity).frame(height: 28).background(theme.color(s), in: .rect(cornerRadius: 7))
+                .frame(maxWidth: .infinity).frame(height: Device.isTouch ? 34 : 28).background(theme.color(s), in: .rect(cornerRadius: 7))
                 .overlay { if status == s { RoundedRectangle(cornerRadius: 7).strokeBorder(theme.ink, lineWidth: 2) } }
         }
         .buttonStyle(.plain).help(s.name).accessibilityLabel(s.name).accessibilityAddTraits(status == s ? .isSelected : [])
@@ -396,7 +426,7 @@ private struct PassageTranslation: View {
                 if let result { Text(result).font(.system(size: 18)).lineSpacing(6).textSelection(.enabled) }
                 else if let note {
                     Text(note).foregroundStyle(theme.muted)
-                    if apple == nil { Button("Translate on This Mac") { useApple() }.buttonStyle(PillButton(small: true)) }
+                    if apple == nil { Button("Translate on This \(Device.name)") { useApple() }.buttonStyle(PillButton(small: true)) }
                 } else { ProgressView().controlSize(.small) }
             }.padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -406,7 +436,7 @@ private struct PassageTranslation: View {
             catch { if !Task.isCancelled { note = "Can’t reach Youdao. Check the internet connection." } }
         }
         .translationTask(apple) { session in
-            do { result = try await session.translate(sentence).targetText } catch { note = "macOS couldn’t translate this. Languages can be downloaded in System Settings, under Language & Region." }
+            do { result = try await session.translate(sentence).targetText } catch { note = Device.isTouch ? "\(Device.system) couldn’t translate this. Languages can be downloaded in the Translate app." : "macOS couldn’t translate this. Languages can be downloaded in System Settings, under Language & Region." }
         }
     }
 

@@ -1,4 +1,5 @@
 import LuthierCore
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -15,6 +16,8 @@ struct PicturesView: View {
     @State private var saved: URL?
     @State private var asked = ""
     @State private var choosing = false
+    @State private var choosingPhoto = false
+    @State private var photo: PhotosPickerItem?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,6 +27,9 @@ struct PicturesView: View {
                     Button("Choose File…") { choosing = true }
                     #if os(macOS)
                     Button("Paste") { if let d = NSPasteboard.general.data(forType: .png) ?? NSPasteboard.general.data(forType: .tiff) { attach(d) } else { note = "There is no picture on the clipboard." } }
+                    #else
+                    Button("Choose Photo…") { choosingPhoto = true }
+                    Button("Paste") { if let d = UIPasteboard.general.image?.pngData() { attach(d) } else { note = "There is no picture on the clipboard." } }
                     #endif
                 } label: { Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(.rect) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
@@ -58,6 +64,8 @@ struct PicturesView: View {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             if let d = try? Data(contentsOf: url) { attach(d) }
         }
+        .photosPicker(isPresented: $choosingPhoto, selection: $photo, matching: .images)
+        .onChange(of: photo) { if let photo { Task { if let d = try? await photo.loadTransferable(type: Data.self) { attach(d) } } } }
         .dropDestination(for: Data.self) { items, _ in items.first.map(attach) != nil }
     }
 

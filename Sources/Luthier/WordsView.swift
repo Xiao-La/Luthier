@@ -32,6 +32,80 @@ struct WordsView: View {
     }
 
     var body: some View {
+        list
+        .overlay { if rows.isEmpty { Text(search.isEmpty ? "No words here yet." : "No words match “\(search)”.").foregroundStyle(theme.muted) } }
+        .contextMenu(forSelectionType: String.self) { keys in
+            if !keys.isEmpty {
+                if keys.count == 1 { Button("Edit…") { editing = keys.first.flatMap { store.terms[$0] } } }
+                Menu("Status") { ForEach(Status.allCases) { s in Button(s.name) { set(s, for: keys) } } }
+                Divider()
+                Button("Delete…", role: .destructive) { deleting = keys }
+            }
+        } primaryAction: { keys in editing = keys.first.flatMap { store.terms[$0] } }
+        .sheet(item: $editing) { term in
+            VStack(spacing: 0) {
+                TermForm(lookup: Lookup(key: term.key, text: term.text, sentence: "", range: NSRange(), rect: .zero)).padding(.top, 14)
+                Button("Done") { editing = nil }.buttonStyle(PillButton(prominent: true)).keyboardShortcut(.defaultAction).padding(.bottom, 16)
+            }
+            #if os(macOS)
+            .frame(width: 340, height: 480)
+            #else
+            .frame(maxWidth: 480, maxHeight: .infinity).padding(.top, 10).frame(maxWidth: .infinity)
+            #endif
+            .background(theme.surface)
+        }
+        #if os(macOS)
+        .onDeleteCommand { if !selection.isEmpty { deleting = selection } }
+        .navigationSubtitle(rows.count.formatted())
+        #endif
+        .confirmationDialog("Delete \(deleting?.count ?? 0) words?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { keys in
+            Button("Delete", role: .destructive) { model.perform { try $0.delete(terms: Array(keys)) }; selection = [] }
+        } message: { _ in Text("Their translations and tags are lost, and the words count as new again.") }
+        .navigationTitle("Words")
+        .searchable(text: $search, prompt: "Search")
+        .toolbar {
+            if store.termLanguages.count > 1 {
+                ToolbarItem {
+                    Picker("Language", selection: $language) {
+                        Text("All Languages").tag(String?.none)
+                        ForEach(store.termLanguages) { Text($0.name).tag(String?.some($0.code)) }
+                    }.pickerStyle(.menu)
+                }
+            }
+            ToolbarItem {
+                Picker("Show", selection: $filter) {
+                    Text("Learning").tag(Filter.learning)
+                    Text("All Words").tag(Filter.all)
+                    Divider()
+                    ForEach(Status.allCases) { Text($0.name).tag(Filter.status($0)) }
+                }.pickerStyle(.menu)
+            }
+            #if !os(macOS)
+            ToolbarItem {
+                Menu {
+                    Button("Newest First") { order = [KeyPathComparator(\Term.created, order: .reverse)] }
+                    Button("A to Z") { order = [KeyPathComparator(\Term.key)] }
+                    Button("By Status") { order = [KeyPathComparator(\Term.status.rawValue)] }
+                } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
+            }
+            #endif
+            ToolbarItem {
+                Menu {
+                    Button("To Anki…") { export(anki: true) }
+                    Button("To a Spreadsheet…") { export(anki: false) }
+                } label: { Label("Export", systemImage: "square.and.arrow.up") }.disabled(rows.isEmpty).help(selection.isEmpty ? "Export the words shown" : "Export the selected words")
+            }
+        }
+        .onAppear(perform: refresh)
+        .onChange(of: search) { refresh() }
+        .onChange(of: filter) { selection = []; refresh() }
+        .onChange(of: order) { refresh() }
+        .onChange(of: language) { selection = []; refresh() }
+        .onChange(of: store.termsVersion) { refresh() }
+    }
+
+    #if os(macOS)
+    private var list: some View {
         Table(rows, selection: $selection, sortOrder: $order) {
             TableColumn("Word", value: \.key) { t in
                 HStack(spacing: 6) {
@@ -53,58 +127,29 @@ struct WordsView: View {
         #if os(macOS)
         .alternatingRowBackgrounds(.disabled)
         #endif
-        .overlay { if rows.isEmpty { Text(search.isEmpty ? "No words here yet." : "No words match “\(search)”.").foregroundStyle(theme.muted) } }
-        .contextMenu(forSelectionType: String.self) { keys in
-            if !keys.isEmpty {
-                if keys.count == 1 { Button("Edit…") { editing = keys.first.flatMap { store.terms[$0] } } }
-                Menu("Status") { ForEach(Status.allCases) { s in Button(s.name) { set(s, for: keys) } } }
-                Divider()
-                Button("Delete…", role: .destructive) { deleting = keys }
-            }
-        } primaryAction: { keys in editing = keys.first.flatMap { store.terms[$0] } }
-        .sheet(item: $editing) { term in
-            VStack(spacing: 0) {
-                TermForm(lookup: Lookup(key: term.key, text: term.text, sentence: "", range: NSRange(), rect: .zero)).padding(.top, 14)
-                Button("Done") { editing = nil }.buttonStyle(PillButton(prominent: true)).keyboardShortcut(.defaultAction).padding(.bottom, 16)
-            }.frame(width: 340, height: 480).background(theme.surface)
-        }
-        .onDeleteCommand { if !selection.isEmpty { deleting = selection } }
-        .confirmationDialog("Delete \(deleting?.count ?? 0) words?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { keys in
-            Button("Delete", role: .destructive) { model.perform { try $0.delete(terms: Array(keys)) }; selection = [] }
-        } message: { _ in Text("Their translations and tags are lost, and the words count as new again.") }
-        .navigationTitle("Words").navigationSubtitle(rows.count.formatted())
-        .searchable(text: $search, prompt: "Search")
-        .toolbar {
-            if store.termLanguages.count > 1 {
-                ToolbarItem {
-                    Picker("Language", selection: $language) {
-                        Text("All Languages").tag(String?.none)
-                        ForEach(store.termLanguages) { Text($0.name).tag(String?.some($0.code)) }
-                    }.pickerStyle(.menu)
-                }
-            }
-            ToolbarItem {
-                Picker("Show", selection: $filter) {
-                    Text("Learning").tag(Filter.learning)
-                    Text("All Words").tag(Filter.all)
-                    Divider()
-                    ForEach(Status.allCases) { Text($0.name).tag(Filter.status($0)) }
-                }.pickerStyle(.menu)
-            }
-            ToolbarItem {
-                Menu {
-                    Button("To Anki…") { export(anki: true) }
-                    Button("To a Spreadsheet…") { export(anki: false) }
-                } label: { Label("Export", systemImage: "square.and.arrow.up") }.disabled(rows.isEmpty).help(selection.isEmpty ? "Export the words shown" : "Export the selected words")
-            }
-        }
-        .onAppear(perform: refresh)
-        .onChange(of: search) { refresh() }
-        .onChange(of: filter) { selection = []; refresh() }
-        .onChange(of: order) { refresh() }
-        .onChange(of: language) { selection = []; refresh() }
-        .onChange(of: store.termsVersion) { refresh() }
     }
+    #else
+    private var list: some View {
+        List(rows, selection: $selection) { t in
+            Button { editing = t } label: {
+                HStack(spacing: 12) {
+                    Circle().fill(theme.color(t.status)).frame(width: 10, height: 10).accessibilityLabel(t.status.name)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(t.text).font(.custom("Georgia", size: 17))
+                            if store.pictured.contains(t.key) { Image(systemName: "photo").font(.system(size: 11)).foregroundStyle(theme.muted).accessibilityLabel("Has a picture") }
+                        }
+                        if !t.translation.isEmpty { Text(t.translation.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 14)).foregroundStyle(theme.muted).lineLimit(1) }
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(.rect)
+            }
+            .buttonStyle(.plain).listRowBackground(theme.paper).listRowSeparatorTint(theme.line)
+            .swipeActions { Button("Delete", role: .destructive) { deleting = [t.key] }; Button("Known") { set(.known, for: [t.key]) }.tint(.green) }
+        }
+        .listStyle(.plain).scrollContentBackground(.hidden)
+    }
+    #endif
 
     private func export(anki: Bool) {
         let words = selection.isEmpty ? rows : rows.filter { selection.contains($0.key) }

@@ -8,6 +8,7 @@ struct StatsView: View {
     @Environment(\.theme) private var theme
     @State private var days: [ReadingDay] = []
     @State private var speed: Double?
+    @State private var narrow = false
 
     /// The last thirty days, with the empty ones.
     private var month: [ReadingDay] {
@@ -19,7 +20,7 @@ struct StatsView: View {
         let terms = model.store.map { Array($0.terms.values) } ?? [], month = month, streak = Store.streak(days)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 0) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .topLeading), count: narrow ? 2 : 4), alignment: .leading, spacing: 20) {
                     figure(time(month.last?.seconds ?? 0), "read today")
                     figure("\(streak)", streak == 1 ? "day in a row" : "days in a row")
                     figure(speed.map { "\(Int($0))" } ?? "–", "words a minute")
@@ -51,8 +52,9 @@ struct StatsView: View {
                     }
                 }
             }
-            .frame(maxWidth: 820).padding(.horizontal, 36).padding(.vertical, 28).frame(maxWidth: .infinity)
+            .frame(maxWidth: 820).padding(.horizontal, narrow ? 20 : 36).padding(.vertical, 28).frame(maxWidth: .infinity)
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { narrow = $0 }
         .navigationTitle("Activity")
         .onAppear { days = model.store?.readingDays() ?? []; speed = model.store?.readingSpeed() }
     }

@@ -30,6 +30,10 @@ struct ReaderView: View {
     @State private var voice = ReadAloud()
     @State private var names: Set<String> = []
     @State private var speed: Double?
+    /// How much of the page the on-screen keyboard covers.
+    @State private var keyboard = 0.0
+    @State private var narrow = false
+    @Environment(\.scenePhase) private var phase
 
     private enum Popover: Identifiable { case contents, search, style; var id: Self { self } }
 
@@ -67,7 +71,7 @@ struct ReaderView: View {
 
     var body: some View {
         GeometryReader { window in
-            let size = CGSize(width: window.size.width, height: max(100, window.size.height - Self.footerHeight)), screen = screen(in: size)
+            let size = CGSize(width: window.size.width, height: max(100, window.size.height - footerHeight)), screen = screen(in: size)
             VStack(spacing: 0) {
                 page(screen).frame(height: size.height)
                 footer(screen)
@@ -75,26 +79,42 @@ struct ReaderView: View {
             .overlay(alignment: .topLeading) { hoverCard(screen, in: size) }
             .overlay(alignment: .topLeading) {
                 if let lookup {
-                    WordPanel(lookup: lookup, translating: $translating, window: window.size, word: screen.layout.rect(for: lookup.range, first: screen.first),
+                    WordPanel(lookup: lookup, translating: $translating, window: CGSize(width: window.size.width, height: window.size.height - keyboard), word: screen.layout.rect(for: lookup.range, first: screen.first),
                               marked: mark(covering: lookup, screen) != nil, highlight: { toggleHighlight(screen) }, copy: { copy() },
                               open: { word in self.lookup = Lookup(key: Tokenizer.key(word, language: book.language), text: word, sentence: lookup.sentence, range: lookup.range, rect: lookup.rect) },
                               close: close)
                 }
             }
-            .overlay(alignment: .bottom) { undoBar.padding(.bottom, Self.footerHeight) }
+            .overlay(alignment: .bottom) { undoBar.padding(.bottom, footerHeight) }
             .background { shortcuts(screen) }
+            .onChange(of: window.size.width, initial: true) { narrow = window.size.width < 600 }
             .onChange(of: voice.finished) { if voice.isOn { continueSpeaking(screen) } }
         }
         .coordinateSpace(.named("reader"))
         .background(theme.paper)
         .navigationTitle(book.title)
         .toolbar { toolbar }
-        .toolbarBackground(theme.paper, for: .windowToolbar)
+        .barBackground(theme.paper)
         .onAppear { touch(); names = store.names(in: book.id); speed = store.readingSpeed() }
         .onDisappear { voice.stop(); record(words: 0) }
         #if os(macOS)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in clock.pause() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in clock.resume() }
+        #else
+        .ignoresSafeArea(.keyboard)
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: phase) { phase == .active ? clock.resume() : clock.pause() }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+            guard let frame = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+            withAnimation(.easeOut(duration: 0.25)) { keyboard = max(0, window.bounds.height - window.safeAreaInsets.bottom - window.convert(frame, from: nil).minY) }
+        }
+        // Reading a page takes longer than the screen stays on by itself.
+        .task(id: "\(book.page) \(book.offset) \(lookup?.key ?? "")") {
+            UIApplication.shared.isIdleTimerDisabled = true
+            try? await Task.sleep(for: .seconds(300))
+            if !Task.isCancelled { UIApplication.shared.isIdleTimerDisabled = false }
+        }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
     }
 
@@ -113,8 +133,8 @@ struct ReaderView: View {
             },
             onHover: { hovered = $0 }, onKey: { key($0, s) })
         .overlay(alignment: .topTrailing) {
-            if marks.contains(where: { $0.isBookmark && NSLocationInRange(s.section.position(of: $0.page, offset: $0.offset), s.visible) && (s.section.first...s.section.last).contains($0.page) }) {
-                Image(systemName: "bookmark.fill").font(.system(size: 22)).foregroundStyle(theme.marker).padding(.trailing, 22).offset(y: -4).accessibilityLabel("Bookmarked")
+            if isBookmarked(s) {
+                if !Device.isTouch { Image(systemName: "bookmark.fill").font(.system(size: 22)).foregroundStyle(theme.marker).padding(.trailing, 22).offset(y: -4).accessibilityLabel("Bookmarked") }
             }
         }
     }
@@ -136,21 +156,28 @@ struct ReaderView: View {
             Button { model.reading = nil } label: { Label("Books", systemImage: "chevron.backward") }.help("Back to Books").keyboardShortcut("[")
         }
         ToolbarItem(placement: .principal) {
+            if narrow { EmptyView() } else { slider }
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            tool(.contents, "Contents, Bookmarks and Highlights", "list.bullet", "t") { MarksView(book: book, go: { go(to: $0, offset: $1); popover = nil }, slider: narrow ? AnyView(slider) : nil) }
+            tool(.search, "Search in This Book", "magnifyingglass", "f") { SearchView(book: book) { m in go(to: m.page, offset: m.offset, found: m.length); popover = nil } }
+            Button { voice.isOn ? voice.stop() : speakNow() } label: { Label("Read Aloud", systemImage: voice.isOn ? "stop.fill" : "speaker.wave.2") }.help(voice.isOn ? "Stop Reading" : "Read Aloud")
+            tool(.style, "Text and Theme", "textformat.size", nil) { TextStyleView().padding(18).popoverSize(320) }
+            #if !os(macOS)
+            Button { if let s = now { toggleBookmark(s) } } label: { Label("Bookmark", systemImage: now.map(isBookmarked) == true ? "bookmark.fill" : "bookmark") }
+            #endif
+        }
+    }
+
+    private var slider: some View {
             HStack(spacing: 10) {
                 Slider(value: Binding(get: { dragging ?? Double(book.page) }, set: { dragging = $0 }), in: 1...Double(max(2, book.pageCount))) { editing in
                     if !editing, let d = dragging { go(to: Int(d.rounded())); dragging = nil }
                 }
-                .controlSize(.small).frame(width: 180).accessibilityLabel("Page")
+                .controlSize(.small).frame(width: narrow ? nil : 180).accessibilityLabel("Page")
                 Text("\(Int((dragging ?? Double(book.page)).rounded())) of \(book.pageCount)").font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.muted)
                     .frame(minWidth: 76, alignment: .leading)
             }.padding(.horizontal, 12)
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            tool(.contents, "Contents, Bookmarks and Highlights", "list.bullet", "t") { MarksView(book: book, go: { go(to: $0, offset: $1); popover = nil }) }
-            tool(.search, "Search in This Book", "magnifyingglass", "f") { SearchView(book: book) { m in go(to: m.page, offset: m.offset, found: m.length); popover = nil } }
-            Button { voice.isOn ? voice.stop() : speakNow() } label: { Label("Read Aloud", systemImage: voice.isOn ? "stop.fill" : "speaker.wave.2") }.help(voice.isOn ? "Stop Reading" : "Read Aloud")
-            tool(.style, "Text and Theme", "textformat.size", nil) { TextStyleView().padding(18).frame(width: 320) }
-        }
     }
 
     private func tool(_ p: Popover, _ name: String, _ icon: String, _ key: KeyEquivalent?, @ViewBuilder content: @escaping () -> some View) -> some View {
@@ -167,13 +194,13 @@ struct ReaderView: View {
 
     private func footer(_ s: Screen) -> some View {
         HStack(spacing: 12) {
-            Text(s.section.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            if !narrow { Text(s.section.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
             markRest(s)
             Text(left(s)).monospacedDigit().lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .font(.system(size: 12)).foregroundStyle(theme.muted).padding(.horizontal, 24).frame(height: Self.footerHeight)
+        .font(.system(size: 12)).foregroundStyle(theme.muted).padding(.horizontal, narrow ? 20 : 24).frame(height: footerHeight)
     }
-    private static let footerHeight = 44.0
+    private var footerHeight: Double { Device.name == "iPhone" ? 34 : 44 }
 
     /// The page as it is now, for actions that don't start from the page itself.
     private var now: Screen? { cache.size.map(screen(in:)) }
@@ -181,6 +208,7 @@ struct ReaderView: View {
     private func left(_ s: Screen) -> String {
         let percent = Int((Double(book.page) / Double(max(1, book.pageCount)) * 100).rounded())
         let end = NSMaxRange(s.visible), words = s.allTokens.reduce(0) { $0 + ($1.range.location >= end ? 1 : 0) }
+        if narrow { return "\(percent)%" }
         if s.isLastInSection { return s.section.last >= book.pageCount ? "End of book" : "Last page of chapter" }
         let turns = (s.layout.columns.count - 1 - s.first) / s.layout.type.columns
         if let speed { return "\(max(1, Int((Double(words) / speed).rounded()))) min left in chapter  ·  \(percent)%" }
@@ -283,6 +311,10 @@ struct ReaderView: View {
         if let old = mark(covering: lookup, s) { return model.perform { try $0.delete(mark: old.id) } }
         let r = span(lookup, s), at = s.section.page(at: r.location)
         model.perform { try $0.save(Mark(book: book.id, page: at.page, offset: at.offset, length: r.length, text: (s.section.text as NSString).substring(with: r))) }
+    }
+
+    private func isBookmarked(_ s: Screen) -> Bool {
+        store.marks(in: book.id).contains { $0.isBookmark && (s.section.first...s.section.last).contains($0.page) && NSLocationInRange(s.section.position(of: $0.page, offset: $0.offset), s.visible) }
     }
 
     private func toggleBookmark(_ s: Screen) {
