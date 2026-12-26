@@ -34,7 +34,7 @@ extension View {
         #if os(macOS)
         frame(width: width).background(background)
         #else
-        ScrollView { frame(maxWidth: 560).frame(maxWidth: .infinity) }.scrollBounceBehavior(.basedOnSize).background(background, ignoresSafeAreaEdges: .all)
+        ScrollView { frame(maxWidth: 560).frame(maxWidth: .infinity) }.scrollBounceBehavior(.basedOnSize).background(background, ignoresSafeAreaEdges: .all).presentationSizing(.form.fitted(horizontal: false, vertical: true))
         #endif
     }
 
@@ -45,5 +45,16 @@ extension View {
         #else
         NavigationStack { navigationTitle(title).navigationBarTitleDisplayMode(.inline) }
         #endif
+    }
+}
+
+/// A box around a text field. All of it can be tapped to write, not just the line of text.
+struct FieldBox<Content: View>: View {
+    @ViewBuilder let content: (FocusState<Bool>.Binding) -> Content
+    @FocusState private var focused: Bool
+    @Environment(\.theme) private var theme
+    var body: some View {
+        content($focused).padding(.horizontal, 10).padding(.vertical, 8)
+            .background { RoundedRectangle(cornerRadius: 8).fill(theme.fill).contentShape(.rect).onTapGesture { focused = true } }
     }
 }

@@ -138,6 +138,8 @@ private let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponen
     #expect(store.image("p", in: book.id) == Data([1]) && store.cover(of: book.id) == Data([2]))
     let found = store.search("it's A", in: book.id)
     #expect(found.count == 1 && found[0].page == 2 && found[0].offset == 6 && found[0].after == " wand.")
+    #expect(store.search("one", in: book.id)[0].before == "")
+    #expect(Store.wholeWords("a mind that sh") == "a mind that" && Store.wholeWords("r mind that", cutAtStart: true) == "mind that" && Store.wholeWords("兔子洞") == "兔子洞")
     var m = Mark(book: book.id, page: 2, offset: 6, length: 4, text: "It’s")
     try store.save(m)
     m.note = "hm"

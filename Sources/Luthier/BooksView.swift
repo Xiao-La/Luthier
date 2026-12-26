@@ -291,7 +291,7 @@ struct PasteTextView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Paste Text").font(.custom("Georgia", size: 22))
-            TextField("Title", text: $title).textFieldStyle(.plain).padding(10).background(theme.fill, in: .rect(cornerRadius: 8))
+            FieldBox { focus in TextField("Title", text: $title).textFieldStyle(.plain).padding(.vertical, 2).focused(focus) }
             TextEditor(text: $text).font(.custom("Georgia", size: 14)).scrollContentBackground(.hidden).padding(8).background(theme.fill, in: .rect(cornerRadius: 8)).frame(height: 260).accessibilityLabel("Text")
             HStack {
                 Spacer()

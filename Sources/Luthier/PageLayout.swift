@@ -185,16 +185,17 @@ typealias PlatformImage = UIImage
 /// Keeps the current section and its layout, so redrawing for other reasons costs nothing.
 @MainActor final class LayoutCache {
     private struct Key: Equatable { let section: LuthierCore.Section, type: Typography, style: TextStyle, theme: Theme }
-    private var current: LuthierCore.Section?
+    /// The section being read and the one last looked into, as a page dragged aside shows the next.
+    private var sections: [LuthierCore.Section] = []
     /// Size of the page area at the last drawing.
     var size: CGSize?
-    private var layout: (key: Key, value: PageLayout)?
-    private var tokens: (text: String, phrases: Int, value: [Token])?
+    private var layouts: [(key: Key, value: PageLayout)] = []
+    private var tokens: [(text: String, phrases: Int, value: [Token])] = []
 
     func section(_ store: Store, _ book: Book) -> LuthierCore.Section {
-        if let s = current, s.book == book.id, (s.first...s.last).contains(book.page) { return s }
+        if let s = sections.last(where: { $0.book == book.id && ($0.first...$0.last).contains(book.page) }) { return s }
         let s = store.section(of: book, page: book.page)
-        current = s
+        sections = sections.suffix(1) + [s]
         return s
     }
 
@@ -203,16 +204,16 @@ typealias PlatformImage = UIImage
         var plain = style
         plain.highlights = true; plain.preference = .init()
         let key = Key(section: section, type: type, style: plain, theme: theme)
-        if let layout, layout.key == key { return layout.value }
+        if let layout = layouts.last(where: { $0.key == key }) { return layout.value }
         let value = PageLayout(section: section, type: type, style: style, theme: theme) { store.image($0, in: section.book) }
-        layout = (key, value)
+        layouts = layouts.suffix(1) + [(key, value)]
         return value
     }
 
     func tokens(_ store: Store, _ section: LuthierCore.Section) -> [Token] {
-        if let tokens, tokens.text == section.text, tokens.phrases == store.phrasesVersion { return tokens.value }
+        if let t = tokens.last(where: { $0.text == section.text && $0.phrases == store.phrasesVersion }) { return t.value }
         let value = store.tokens(in: section.text, language: section.language)
-        tokens = (section.text, store.phrasesVersion, value)
+        tokens = tokens.suffix(1) + [(section.text, store.phrasesVersion, value)]
         return value
     }
 }

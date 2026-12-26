@@ -6,7 +6,8 @@ import Translation
 struct WordPanel: View {
     let lookup: Lookup
     @Binding var translating: Bool
-    let window: CGSize, word: CGRect
+    /// The room there is, and the height the keyboard takes away from it.
+    let window: CGSize, covered: CGFloat, word: CGRect
     let marked: Bool, highlight: () -> Void, copy: () -> Void
     let open: (String) -> Void, close: () -> Void
     @Environment(\.theme) private var theme
@@ -26,7 +27,8 @@ struct WordPanel: View {
 
     /// On a phone the panel fills one half of the screen, the one without the word.
     private var compact: Bool { window.width < 600 || low }
-    private var low: Bool { window.height < 460 && Device.isTouch }
+    /// Judged without the keyboard: another layout would replace the field being written in, and the keyboard would go again.
+    private var low: Bool { window.height + covered < 460 && Device.isTouch }
 
     /// Shorter when there is little room, so it doesn't cover the word.
     private var size: CGSize {
@@ -53,7 +55,8 @@ struct WordPanel: View {
                 dictionary.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HStack(spacing: 0) {
-                    TermForm(lookup: lookup).id(lookup.key).frame(width: 250)
+                    // Scrolls when the keyboard leaves little room.
+                    ScrollView { TermForm(lookup: lookup).id(lookup.key).frame(minHeight: size.height - 44) }.scrollBounceBehavior(.basedOnSize).frame(width: 250)
                     theme.line.frame(width: 1)
                     dictionary.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -167,14 +170,14 @@ struct TermForm: View {
     }
 
     @ViewBuilder private var notes: some View {
-            field { TextField(Device.isTouch ? "Translation, or tap a meaning" : "Translation, or click a meaning", text: $translation, axis: .vertical).lineLimit(3...6) }
-            field {
+            field { focus in TextField(Device.isTouch ? "Translation, or tap a meaning" : "Translation, or click a meaning", text: $translation, axis: .vertical).lineLimit(3...6).focused(focus) }
+            field { focus in
                 HStack {
-                    TextField("Base form", text: $parent)
+                    TextField("Base form", text: $parent).focused(focus)
                     if parent.isEmpty, let base { Button(base) { parent = base }.buttonStyle(.plain).underline().foregroundStyle(theme.muted).help("Use “\(base)” as the base form") }
                 }
             }
-            field { TextField("Tags, separated by commas", text: $tags) }
+            field { focus in TextField("Tags, separated by commas", text: $tags).focused(focus) }
             picture
             Spacer(minLength: 0)
             if term != nil {
@@ -213,8 +216,8 @@ struct TermForm: View {
         if t != before || term == nil { model.perform { try $0.save(t) } }
     }
 
-    private func field(@ViewBuilder _ content: () -> some View) -> some View {
-        content().padding(.horizontal, 10).padding(.vertical, 8).background(theme.fill, in: .rect(cornerRadius: 8))
+    private func field(@ViewBuilder _ content: @escaping (FocusState<Bool>.Binding) -> some View) -> some View {
+        FieldBox(content: content)
     }
 
     private func statusButton(_ s: Status, @ViewBuilder label: () -> some View) -> some View {
@@ -363,7 +366,7 @@ private struct BuiltInView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if entries.isEmpty {
-                    Text(lookup.text.first?.isUppercase == true ? "There is no entry for “\(lookup.text)”. It may be a name, which Pictures or a dictionary online can explain." : "There is no entry for “\(lookup.text)”.").foregroundStyle(theme.muted)
+                    Text(lookup.text.first?.isUppercase == true && !lookup.text.contains(" ") ? "There is no entry for “\(lookup.text)”. It may be a name, which Pictures or a dictionary online can explain." : "There is no entry for “\(lookup.text)”.").foregroundStyle(theme.muted)
                     let parts = Tokenizer.tokens(in: lookup.text).map(\.key)
                     if parts.count > 1 { HStack { ForEach(parts, id: \.self) { p in Button(p) { open(p) }.buttonStyle(.plain).underline() } } }
                 }

@@ -29,7 +29,16 @@ struct AppleDictionaryView: View {
 
 #if !os(macOS)
 /// The dictionaries that come with iOS, chosen in Settings > General > Dictionary.
-struct SystemDictionaryView: UIViewControllerRepresentable {
+struct SystemDictionaryView: View {
+    let word: String
+    /// Its title bar repeats the word and has a close button that does nothing here.
+    private let bar = 56.0
+    var body: some View {
+        GeometryReader { g in SystemDictionaryPage(word: word).frame(height: g.size.height + bar).offset(y: -bar) }.ignoresSafeArea(.keyboard).clipped()
+    }
+}
+
+private struct SystemDictionaryPage: UIViewControllerRepresentable {
     let word: String
     func makeUIViewController(context: Context) -> UIReferenceLibraryViewController { UIReferenceLibraryViewController(term: word) }
     func updateUIViewController(_: UIReferenceLibraryViewController, context: Context) {}

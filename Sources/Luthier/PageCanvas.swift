@@ -20,6 +20,8 @@ struct PageCanvas {
     var onHit: (Hit?, Edge?) -> Void
     var onHover: (Hit?) -> Void
     var onKey: (Key) -> Void
+    /// The page after this one, or before it, for showing while a finger drags.
+    var beside: (Bool) -> PageCanvas? = { _ in nil }
 }
 
 extension PageLayout {
@@ -211,6 +213,19 @@ extension PageCanvas: UIViewRepresentable {
     func updateUIView(_ view: PageView, context: Context) { view.show(self) }
 }
 
+/// A picture of a page.
+private final class PageSheet: UIView {
+    private let page: PageCanvas
+    init(_ page: PageCanvas, frame: CGRect) {
+        self.page = page
+        super.init(frame: frame)
+        backgroundColor = PlatformColor(page.theme.paper)
+        isAccessibilityElement = false
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func draw(_ rect: CGRect) { page.draw(dragged: nil) }
+}
+
 /// Tap a word, or hold and drag over several. Swiping, or tapping beside the text, turns the page.
 final class PageView: UIView {
     private(set) var page: PageCanvas!
@@ -245,7 +260,7 @@ final class PageView: UIView {
             t.subtype = turning; t.duration = 0.28; t.timingFunction = CAMediaTimingFunction(name: .easeOut)
             layer.add(t, forKey: "turn")
         }
-        if moved { turning = nil }
+        if moved { turning = nil; endDrag() }
         accessibilityValue = page.visibleText
         setNeedsDisplay()
     }
@@ -293,14 +308,66 @@ final class PageView: UIView {
         }
     }
 
-    /// One swipe, on the screen or a trackpad, turns one page.
+    /// The page and its neighbour while they follow a finger.
+    private struct Drag { let stage: UIView, sheets: [PageSheet], forward: Bool, side: CGFloat; var settling = false, turns = false }
+    private var drag: Drag?
+    private var touching = false
+
     @objc private func pan(_ g: UIPanGestureRecognizer) {
-        if g.state == .began { turned = false }
+        if g.state == .began {
+            turned = false; touching = g.numberOfTouches > 0
+            if drag?.settling == true { settled() }
+        }
+        touching ? follow(g) : scroll(g)
+    }
+
+    /// The page goes along with the finger; let go, it turns or falls back.
+    private func follow(_ g: UIPanGestureRecognizer) {
+        let t = g.translation(in: self), width = bounds.width
+        if g.state == .changed, drag == nil, abs(t.x) > 8, abs(t.x) > abs(t.y) {
+            let forward = (t.x < 0) != page.layout.section.language.isRightToLeft
+            let stage = UIView(frame: bounds), beside = page.beside(forward)
+            stage.backgroundColor = PlatformColor(page.theme.paper)
+            let sheets = [page, beside].compactMap { $0 }.map { PageSheet($0, frame: bounds) }
+            sheets.forEach(stage.addSubview)
+            addSubview(stage)
+            drag = Drag(stage: stage, sheets: sheets, forward: forward, side: t.x < 0 ? 1 : -1)
+        }
+        guard let drag, !drag.settling else { return }
+        // Only to the side it was started to, and hardly at all at the ends of the book.
+        let there = drag.sheets.count > 1, x = drag.side > 0 ? min(0, t.x) : max(0, t.x)
+        func place(_ x: CGFloat) { for (i, s) in drag.sheets.enumerated() { s.frame.origin.x = x + CGFloat(i) * drag.side * width } }
+        switch g.state {
+        case .changed: place(there ? x : x / 4)
+        case .ended, .cancelled, .failed:
+            let speed = g.velocity(in: self).x, turns = g.state == .ended && there && -(x + speed * 0.2) * drag.side > width * 0.3
+            self.drag?.settling = true; self.drag?.turns = turns
+            let end = turns ? -drag.side * width : 0, left = max(1, abs(end - x))
+            UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: min(12, abs(speed) / left), options: [.allowUserInteraction]) { place(end) } completion: { [weak self] _ in
+                if self?.drag?.stage === drag.stage { self?.settled() }
+            }
+        default: break
+        }
+    }
+
+    /// Hands over from the dragged picture to the page itself.
+    private func settled() {
+        guard let drag else { return }
+        guard drag.turns else { return endDrag() }
+        self.drag?.turns = false
+        page.onKey(drag.forward ? .next : .previous)
+        // The picture stays until the new page is there; see show().
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in if self?.drag?.stage === drag.stage { self?.endDrag() } }
+    }
+    private func endDrag() { drag?.stage.removeFromSuperview(); drag = nil }
+
+    /// On a trackpad or with a wheel, one swipe turns one page.
+    private func scroll(_ g: UIPanGestureRecognizer) {
         guard g.state == .changed, !turned else { return }
         let t = g.translation(in: self)
-        // A trackpad or wheel may also scroll down to go on.
-        let scrolling = g.numberOfTouches == 0, move = scrolling && abs(t.y) > abs(t.x) ? t.y : t.x
-        guard abs(move) > 36, scrolling || abs(t.x) > abs(t.y) else { return }
+        // It may also scroll down to go on.
+        let move = abs(t.y) > abs(t.x) ? t.y : t.x
+        guard abs(move) > 36 else { return }
         turned = true
         let back = page.layout.section.language.isRightToLeft && move == t.x
         turn((move < 0) != back)

@@ -361,13 +361,21 @@ public final class Store {
             for m in regex.matches(in: text, range: NSRange(location: 0, length: s.length)) where out.count < limit {
                 let line = s.paragraphRange(for: m.range), end = NSMaxRange(m.range)
                 let from = max(line.location, m.range.location - 40), to = min(NSMaxRange(line), end + 60)
+                let before = s.substring(with: s.rangeOfComposedCharacterSequences(for: NSRange(location: from, length: m.range.location - from)))
+                let after = s.substring(with: s.rangeOfComposedCharacterSequences(for: NSRange(location: end, length: max(0, to - end)))).trimmingCharacters(in: .newlines)
                 out.append(Match(page: r.int(0), offset: m.range.location, length: m.range.length,
-                                 before: (from > line.location ? "…" : "") + s.substring(with: s.rangeOfComposedCharacterSequences(for: NSRange(location: from, length: m.range.location - from))),
+                                 before: from > line.location ? "…" + Self.wholeWords(before, cutAtStart: true) : before.replacing(#/^#+ /#, with: ""),
                                  found: s.substring(with: m.range),
-                                 after: s.substring(with: s.rangeOfComposedCharacterSequences(for: NSRange(location: end, length: max(0, to - end)))).trimmingCharacters(in: .newlines)))
+                                 after: to < NSMaxRange(line) ? Self.wholeWords(after) + "…" : after))
             }
         }
         return out
+    }
+
+    /// Leaves out the word a passage was cut in the middle of. Languages without spaces keep everything.
+    public nonisolated static func wholeWords(_ s: String, cutAtStart: Bool = false) -> String {
+        if cutAtStart { return s.firstIndex(of: " ").map { String(s[s.index(after: $0)...]) } ?? s }
+        return s.lastIndex(of: " ").map { String(s[..<$0]) } ?? s
     }
 
     // MARK: Reading time

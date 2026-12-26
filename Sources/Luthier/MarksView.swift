@@ -135,7 +135,13 @@ struct SearchView: View {
             }
         }
         .popoverSize(400, 460)
-        .onAppear { focused = true }
+        .onAppear {
+            focused = true
+            #if !os(macOS)
+            // As on a Mac, typing replaces what was searched for last.
+            Task { try? await Task.sleep(for: .milliseconds(350)); UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil) }
+            #endif
+        }
         .task(id: words) {
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }

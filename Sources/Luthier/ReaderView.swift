@@ -58,7 +58,9 @@ struct ReaderView: View {
         return p
     }
 
-    private func screen(in size: CGSize) -> Screen {
+    private func screen(in size: CGSize) -> Screen { screen(of: book, in: size) }
+
+    private func screen(of book: Book, in size: CGSize) -> Screen {
         cache.size = size
         let section = cache.section(store, book)
         let type = Typography(width: size.width, height: size.height, preference: preference)
@@ -81,7 +83,7 @@ struct ReaderView: View {
             .overlay(alignment: .topLeading) { hoverCard(screen, in: size) }
             .overlay(alignment: .topLeading) {
                 if let lookup {
-                    WordPanel(lookup: lookup, translating: $translating, window: CGSize(width: window.size.width, height: window.size.height - keyboard), word: screen.layout.rect(for: lookup.range, first: screen.first),
+                    WordPanel(lookup: lookup, translating: $translating, window: CGSize(width: window.size.width, height: window.size.height - keyboard), covered: keyboard, word: screen.layout.rect(for: lookup.range, first: screen.first),
                               marked: mark(covering: lookup, screen) != nil, highlight: { toggleHighlight(screen) }, copy: { copy() },
                               open: { word in self.lookup = Lookup(key: Tokenizer.key(word, language: book.language), text: word, sentence: lookup.sentence, range: lookup.range, rect: lookup.rect) },
                               close: close)
@@ -120,7 +122,7 @@ struct ReaderView: View {
         #endif
     }
 
-    private func page(_ s: Screen) -> some View {
+    private func canvas(_ s: Screen) -> PageCanvas {
         let marks = store.marks(in: book.id)
         return PageCanvas(
             layout: s.layout, first: s.first, tokens: s.tokens,
@@ -134,6 +136,17 @@ struct ReaderView: View {
                 if let hit { select(hit, s) } else if lookup != nil { close() } else if let edge { (edge == .left) == book.language.isRightToLeft ? next(s) : previous(s) }
             },
             onHover: { hovered = $0 }, onKey: { key($0, s) })
+    }
+
+    private func page(_ s: Screen) -> some View {
+        var c = canvas(s)
+        c.beside = { forward in
+            guard let size = cache.size, let place = forward ? following(s) : preceding(s) else { return nil }
+            var there = book
+            there.page = place.page; there.offset = place.offset
+            return canvas(screen(of: there, in: size))
+        }
+        return c
         .overlay(alignment: .topTrailing) {
             if isBookmarked(s) {
                 if !Device.isTouch { Image(systemName: "bookmark.fill").font(.system(size: 22)).foregroundStyle(theme.marker).padding(.trailing, 22).offset(y: -4).accessibilityLabel("Bookmarked") }
@@ -325,7 +338,7 @@ struct ReaderView: View {
         if !here.isEmpty { return model.perform { store in for m in here { try store.delete(mark: m.id) } } }
         let at = s.section.page(at: s.visible.location)
         let start = (s.section.text as NSString).substring(with: NSRange(location: s.visible.location, length: min(90, s.visible.length))).replacingOccurrences(of: "# ", with: "").replacingOccurrences(of: "\n", with: " ")
-        model.perform { try $0.save(Mark(book: book.id, page: at.page, offset: at.offset, length: 0, text: start)) }
+        model.perform { try $0.save(Mark(book: book.id, page: at.page, offset: at.offset, length: 0, text: Store.wholeWords(start) + "…")) }
     }
 
     // MARK: Reading aloud
@@ -352,20 +365,21 @@ struct ReaderView: View {
             let from = s.section.page(at: s.visible.location).page, to = s.section.page(at: NSMaxRange(s.visible)).page
             for page in from...max(from, to) { try store.markRead(book.id, page: page) }
         }
-        if !s.isLastInSection {
-            let p = s.section.page(at: s.layout.characters(inColumn: s.first + s.layout.type.columns).location)
-            move(to: p.page, p.offset)
-        } else if s.section.last < book.pageCount { move(to: s.section.last + 1, 0) }
+        if let p = following(s) { move(to: p.page, p.offset) }
     }
 
-    private func previous(_ s: Screen) {
-        if s.first > 0 {
-            let p = s.section.page(at: s.layout.characters(inColumn: max(0, s.first - s.layout.type.columns)).location)
-            move(to: p.page, p.offset)
-        } else if s.section.first > 1 {
-            // The end of the section before, which then shows its last page.
-            move(to: s.section.first - 1, .max / 4)
-        }
+    private func previous(_ s: Screen) { if let p = preceding(s) { move(to: p.page, p.offset) } }
+
+    /// Where the next page starts.
+    private func following(_ s: Screen) -> (page: Int, offset: Int)? {
+        if !s.isLastInSection { return s.section.page(at: s.layout.characters(inColumn: s.first + s.layout.type.columns).location) }
+        return s.section.last < book.pageCount ? (s.section.last + 1, 0) : nil
+    }
+
+    private func preceding(_ s: Screen) -> (page: Int, offset: Int)? {
+        if s.first > 0 { return s.section.page(at: s.layout.characters(inColumn: max(0, s.first - s.layout.type.columns)).location) }
+        // The end of the section before, which then shows its last page.
+        return s.section.first > 1 ? (s.section.first - 1, .max / 4) : nil
     }
 
     private func go(to page: Int, offset: Int = 0, found: Int = 0) {
