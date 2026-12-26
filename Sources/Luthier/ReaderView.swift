@@ -110,7 +110,8 @@ struct ReaderView: View {
         .onChange(of: phase) { phase == .active ? clock.resume() : clock.pause() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let frame = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
-            withAnimation(.easeOut(duration: 0.25)) { keyboard = max(0, window.bounds.height - window.safeAreaInsets.bottom - window.convert(frame, from: nil).minY) }
+            // Not animated: the frame and the content of the word panel could end up at different heights.
+            keyboard = max(0, window.bounds.height - window.safeAreaInsets.bottom - window.convert(frame, from: nil).minY)
         }
         // Reading a page takes longer than the screen stays on by itself.
         .task(id: "\(book.page) \(book.offset) \(lookup?.key ?? "")") {

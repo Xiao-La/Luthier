@@ -29,19 +29,47 @@ struct AppleDictionaryView: View {
 
 #if !os(macOS)
 /// The dictionaries that come with iOS, chosen in Settings > General > Dictionary.
-struct SystemDictionaryView: View {
-    let word: String
-    /// Its title bar repeats the word and has a close button that does nothing here.
-    private let bar = 56.0
-    var body: some View {
-        GeometryReader { g in SystemDictionaryPage(word: word).frame(height: g.size.height + bar).offset(y: -bar) }.ignoresSafeArea(.keyboard).clipped()
-    }
-}
+struct SystemDictionaryView: UIViewControllerRepresentable {
+    let word: String, background: Color
+    func makeUIViewController(context: Context) -> Page { Page(word) }
+    func updateUIViewController(_ page: Page, context: Context) { page.cover.backgroundColor = UIColor(background) }
 
-private struct SystemDictionaryPage: UIViewControllerRepresentable {
-    let word: String
-    func makeUIViewController(context: Context) -> UIReferenceLibraryViewController { UIReferenceLibraryViewController(term: word) }
-    func updateUIViewController(_: UIReferenceLibraryViewController, context: Context) {}
+    final class Page: UIViewController {
+        /// Its title bar holds the way back from an entry to the list. Left out where the keyboard leaves little room.
+        private let bar = 56.0
+        private var showsBar: Bool { view.bounds.height > 190 }
+        /// Over the close button in the bar, which does nothing here.
+        let cover = UIView()
+        private let dictionary: UIReferenceLibraryViewController
+
+        init(_ word: String) {
+            dictionary = UIReferenceLibraryViewController(term: word)
+            super.init(nibName: nil, bundle: nil)
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.clipsToBounds = true
+            addChild(dictionary); view.addSubview(dictionary.view); dictionary.didMove(toParent: self)
+            view.addSubview(cover)
+        }
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            place()
+        }
+        override func viewSafeAreaInsetsDidChange() {
+            super.viewSafeAreaInsetsDidChange()
+            place()
+        }
+        /// The panel is already clear of the keyboard, so the dictionary shouldn't make room for it too.
+        private func place() {
+            dictionary.view.frame = CGRect(x: 0, y: showsBar ? 0 : -bar, width: view.bounds.width, height: view.bounds.height + (showsBar ? 0 : bar))
+            cover.frame = CGRect(x: view.bounds.width - 64, y: showsBar ? 0 : -bar, width: 64, height: bar)
+            let i = view.safeAreaInsets, none = UIEdgeInsets(top: -i.top, left: -i.left, bottom: -i.bottom, right: -i.right)
+            if dictionary.additionalSafeAreaInsets != none { dictionary.additionalSafeAreaInsets = none }
+        }
+    }
 }
 #endif
 

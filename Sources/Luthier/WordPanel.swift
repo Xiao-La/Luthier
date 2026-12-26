@@ -68,7 +68,7 @@ struct WordPanel: View {
                 }
             }
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: size.width, height: size.height, alignment: .top)
         // Takes clicks between the controls, which would otherwise reach the page and close the panel.
         .background { theme.surface.contentShape(.rect).onTapGesture {} }.clipShape(.rect(cornerRadius: 14))
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.line, lineWidth: 0.5) }
@@ -116,7 +116,7 @@ struct WordPanel: View {
                     #if os(macOS)
                     EmptyView()
                     #else
-                    SystemDictionaryView(word: lookup.query).id(lookup.key)
+                    SystemDictionaryView(word: lookup.query, background: theme.surface).id(lookup.key)
                     #endif
                 case .builtIn: BuiltInView(lookup: lookup, open: open).id(lookup.key)
                 case .wiktionary: WiktionaryView(lookup: lookup, open: open).id(lookup.key)
