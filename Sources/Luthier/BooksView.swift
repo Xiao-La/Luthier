@@ -49,14 +49,23 @@ struct BooksView: View {
         .toolbar {
             ToolbarItem {
                 Menu {
+                    // With both in one menu there is always room for Add, also on a small iPad.
+                    if Device.isTouch {
+                        Picker("Show As", selection: $covers) {
+                            Label("List", systemImage: "list.bullet").tag(false)
+                            Label("Covers", systemImage: "square.grid.2x2").tag(true)
+                        }.pickerStyle(.inline)
+                    }
                     Picker("Sort By", selection: $order) { ForEach(Order.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.inline)
                     Divider()
                     Toggle("Show Archived", isOn: $showingArchived)
-                } label: { Label("Sort", systemImage: "line.3.horizontal.decrease") }
+                } label: { Label(Device.isTouch ? "View and Sort" : "Sort", systemImage: "line.3.horizontal.decrease") }
             }
+            #if os(macOS)
             ToolbarItem {
                 Button { covers.toggle() } label: { Label(covers ? "Show as List" : "Show Covers", systemImage: covers ? "list.bullet" : "square.grid.2x2") }.help(covers ? "Show as List" : "Show Covers")
             }
+            #endif
             ToolbarItem {
                 Menu {
                     Button("Files…") { model.choosingFiles = true }
@@ -257,13 +266,16 @@ private struct BookEditor: View {
     @State var book: Book
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
     private var languages: [Language] { Language.all + (Language.all.contains(book.language) ? [] : [book.language]) }
     var body: some View {
         Form {
-            TextField("Title", text: $book.title)
-            TextField("Author", text: $book.author)
-            Picker("Language", selection: $book.language) { ForEach(languages) { Text($0.name).tag($0) } }
-            if !book.source.isEmpty { LabeledContent("Source", value: book.source) }
+            Section {
+                FormField("Title", text: $book.title)
+                FormField("Author", text: $book.author)
+                Picker("Language", selection: $book.language) { ForEach(languages) { Text($0.name).tag($0) } }
+                if !book.source.isEmpty { LabeledContent("Source", value: book.source) }
+            }.listRowBackground(Device.isTouch ? theme.surface : nil)
         }
         .formStyle(.grouped)
         .toolbar {

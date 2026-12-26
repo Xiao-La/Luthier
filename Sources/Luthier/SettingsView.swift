@@ -192,14 +192,17 @@ extension Dictionaries {
 private struct WebDictionaryEditor: View {
     let language: Language
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.theme) private var theme
     @State private var name = ""
     @State private var address = "https://"
     private var valid: Bool { !name.isEmpty && address.contains("%s") && WebDictionary(name: name, address: address).url(for: "a")?.scheme == "https" }
     var body: some View {
         Form {
-            TextField("Name", text: $name)
-            TextField("Address", text: $address)
-            Text("Look up a word on the website, copy the address, and put %s where the word is.").font(.system(size: 12)).foregroundStyle(.secondary)
+            Section {
+                FormField("Name", text: $name)
+                FormField("Address", text: $address)
+                Text("Look up a word on the website, copy the address, and put %s where the word is.").font(.system(size: 12)).foregroundStyle(.secondary)
+            }.listRowBackground(Device.isTouch ? theme.surface : nil)
         }
         .formStyle(.grouped)
         .toolbar {

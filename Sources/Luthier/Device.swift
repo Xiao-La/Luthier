@@ -47,12 +47,40 @@ extension View {
         #if os(macOS)
         frame(width: width)
         #else
-        NavigationStack { navigationTitle(title).navigationBarTitleDisplayMode(.inline) }
+        FormSheet(content: self, title: title)
+        #endif
+    }
+}
+
+/// A line to write in, in a form. On a Mac the field brings its own label.
+struct FormField: View {
+    let name: String
+    @Binding var text: String
+    init(_ name: String, text: Binding<String>) { self.name = name; _text = text }
+    var body: some View {
+        #if os(macOS)
+        TextField(name, text: $text)
+        #else
+        LabeledContent(name) { TextField(name, text: $text).multilineTextAlignment(.trailing) }
         #endif
     }
 }
 
 #if !os(macOS)
+/// A form on the colour of the page.
+private struct FormSheet<Content: View>: View {
+    let content: Content, title: String
+    @Environment(\.theme) private var theme
+    var body: some View {
+        NavigationStack {
+            content.scrollContentBackground(.hidden).background(theme.paper, ignoresSafeAreaEdges: .all)
+                .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        }
+        .foregroundStyle(theme.ink).tint(theme.accent).frame(idealHeight: 380)
+        .presentationSizing(.form.fitted(horizontal: false, vertical: true)).presentationDetents([.medium, .large])
+    }
+}
+
 /// A popover as high as what is in it, also where it becomes a sheet.
 private struct FittedSheet<Content: View>: View {
     let content: Content, width: CGFloat
