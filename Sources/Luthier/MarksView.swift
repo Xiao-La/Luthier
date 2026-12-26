@@ -110,6 +110,8 @@ struct SearchView: View {
     @Environment(\.theme) private var theme
     @AppStorage("lastSearch") private var words = ""
     @State private var found: [Match] = []
+    /// What was searched for: until then it isn't known that nothing is found.
+    @State private var searched = ""
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -117,12 +119,12 @@ struct SearchView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.muted)
                 TextField("Search in this book", text: $words).textFieldStyle(.plain).focused($focused).onSubmit { if let m = found.first { open(m) } }
-                if !words.isEmpty { Text(found.count == 200 ? "200+" : "\(found.count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.muted) }
+                if !words.isEmpty, !found.isEmpty || searched == words { Text(found.count == 200 ? "200+" : "\(found.count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.muted) }
             }.font(.system(size: 14)).padding(14)
             theme.line.frame(height: 1)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if found.isEmpty, words.count > 1 { Text("Nothing found.").foregroundStyle(theme.muted).padding(12) }
+                    if found.isEmpty, searched == words, words.trimmingCharacters(in: .whitespaces).count > 1 { Text("Nothing found.").foregroundStyle(theme.muted).padding(12) }
                     ForEach(found) { m in
                         Button { open(m) } label: {
                             VStack(alignment: .leading, spacing: 3) {
@@ -146,6 +148,7 @@ struct SearchView: View {
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
             found = words.trimmingCharacters(in: .whitespaces).count > 1 ? model.store?.search(words, in: book.id) ?? [] : []
+            searched = words
         }
     }
 }

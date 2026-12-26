@@ -22,7 +22,14 @@ struct AppleDictionaryView: View {
         <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
         <link rel="stylesheet" href="dict:///DefaultStyle.css">
         <style>a[href^="lookup:"]{color:inherit}:root{color-scheme:\(theme.dark ? "dark" : "light")}html,body{background:transparent!important}body{font-size:15px;margin:12px 16px 24px;padding:0;color:\(theme.dark ? "#cfc7b8" : "#2b2822")}.collinsbody{margin:.6em 0 1.5em;font-size:95%}
-        p{margin:.5em 0}hr{border:0;border-top:1px solid rgba(128,110,80,.3);margin:16px 0}.word_entry~.word_entry{margin-top:1.5em}.part_main,.part_list{margin:.8em 0}</style></head><body>\(body)</body></html>
+        p{margin:.5em 0}hr{border:0;border-top:1px solid rgba(128,110,80,.3);margin:16px 0}.word_entry~.word_entry{margin-top:1.5em}.part_main,.part_list{margin:.8em 0}</style>
+        <script>/* A dictionary may name pictures it doesn't contain: leaves them out, with the box around them. */
+        addEventListener("error", e => {
+            if (e.target.tagName != "IMG") return
+            let box = e.target.parentElement
+            e.target.remove()
+            while (box && box != document.body && !box.textContent.trim() && !box.querySelector("img")) { const outer = box.parentElement; box.remove(); box = outer }
+        }, true)</script></head><body>\(body)</body></html>
         """
     }
 }
