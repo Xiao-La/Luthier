@@ -10,11 +10,14 @@ struct WordPanel: View {
     let window: CGSize, covered: CGFloat, word: CGRect
     let marked: Bool, highlight: () -> Void, copy: () -> Void
     let open: (String) -> Void, close: () -> Void
+    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     /// The tab last used, for each language.
     @AppStorage("dictionaries") private var sources = ""
     private var source: String { sources.split(separator: "\n").first { $0.hasPrefix(lookup.language.code + " ") }.map { String($0.dropFirst(lookup.language.code.count + 1)) } ?? "" }
     private func choose(_ id: String) { sources = (sources.split(separator: "\n").filter { !$0.hasPrefix(lookup.language.code + " ") }.map(String.init) + [lookup.language.code + " " + id]).joined(separator: "\n") }
+    /// Where the notes are a tab: whether they are in front. Not remembered, or every new word would open on an empty form.
+    @State private var notes = false
     @State private var moved = CGSize.zero
     @State private var copied = false
     @GestureState private var drag = CGSize.zero
@@ -29,6 +32,9 @@ struct WordPanel: View {
     private var compact: Bool { window.width < 600 || low }
     /// Judged without the keyboard: another layout would replace the field being written in, and the keyboard would go again.
     private var low: Bool { window.height + covered < 460 && Device.isTouch }
+
+    /// On a phone held sideways the keyboard leaves room only for the field being written in.
+    private var squeezed: Bool { low && covered > 0 }
 
     /// Shorter when there is little room, so it doesn't cover the word.
     private var size: CGSize {
@@ -49,9 +55,9 @@ struct WordPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if !squeezed { header }
             if translating { PassageTranslation(sentence: lookup.sentence, language: lookup.language).id(lookup.sentence) } else if compact {
-                TermForm(lookup: lookup, part: .word).id(lookup.key)
+                if !squeezed { TermForm(lookup: lookup, part: .word).id(lookup.key) }
                 dictionary.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HStack(spacing: 0) {
@@ -87,12 +93,13 @@ struct WordPanel: View {
 
     private var dictionary: some View {
         let visible = dictionaries.visible(for: lookup.language), shown = (compact ? [DictionarySource(id: "notes", name: "Notes", kind: .notes)] : []) + visible
-        let current = shown.first { $0.id == source } ?? visible.first ?? shown.first
+        let current = compact && notes ? shown.first : visible.first { $0.id == source } ?? visible.first ?? shown.first
         return VStack(spacing: 0) {
+            if !squeezed {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
                     ForEach(shown) { s in
-                        Button { choose(s.id) } label: {
+                        Button { notes = s.kind == .notes; if !notes { choose(s.id) } } label: {
                             Text(s.name).font(.system(size: 13, weight: s == current ? .semibold : .regular)).padding(.horizontal, 10).padding(.vertical, 5)
                                 .foregroundStyle(s == current ? theme.ink : theme.muted).background(s == current ? theme.fill : .clear, in: .capsule).contentShape(.capsule)
                         }.buttonStyle(.plain).accessibilityAddTraits(s == current ? .isSelected : [])
@@ -100,10 +107,11 @@ struct WordPanel: View {
                 }.padding(.horizontal, 10)
             }.padding(.bottom, 9)
             theme.line.frame(height: 1)
+            }
             Group {
                 switch current?.kind {
                 case .mac: if let d = current.flatMap(dictionaries.appleDictionary) { AppleDictionaryView(lookup: lookup, dictionary: d, open: open).id(d.id) }
-                case .notes: ScrollView { TermForm(lookup: lookup, part: .notes).padding(.top, 12) }.id(lookup.key)
+                case .notes: ScrollView { TermForm(lookup: lookup, part: .notes).padding(.top, 12) }.scrollDismissesKeyboard(.interactively).id(lookup.key)
                 case .system:
                     #if os(macOS)
                     EmptyView()
@@ -119,6 +127,11 @@ struct WordPanel: View {
                 case nil: Text("Turn on a dictionary in Settings.").foregroundStyle(theme.muted).padding(16)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onChange(of: lookup.key, initial: true) {
+            // What was written about a word comes first when it is met again.
+            let term = model.store?.terms[lookup.key]
+            notes = term.map { !$0.translation.isEmpty } ?? false
         }
     }
 }
@@ -213,6 +226,8 @@ struct TermForm: View {
         var t = term ?? Term(text: lookup.text, status: .new, language: lookup.language)
         let before = t
         change(&t)
+        // Pinyin left without choosing characters has thin spaces between its syllables.
+        t.translation = t.translation.replacingOccurrences(of: "\u{2006}", with: "")
         if t != before || term == nil { model.perform { try $0.save(t) } }
     }
 
@@ -232,7 +247,9 @@ struct TermForm: View {
                 .frame(maxWidth: .infinity).frame(height: Device.isTouch ? 34 : 28).background(theme.color(s), in: .rect(cornerRadius: 7))
                 .overlay { if status == s { RoundedRectangle(cornerRadius: 7).strokeBorder(theme.ink, lineWidth: 2) } }
         }
-        .buttonStyle(.plain).help(s.name).accessibilityLabel(s.name).accessibilityAddTraits(status == s ? .isSelected : [])
+        .buttonStyle(.plain).help(s.name).accessibilityLabel(s.name)
+        // The checkmark says "selected" by itself.
+        .accessibilityRemoveTraits(status == s ? [] : .isSelected).accessibilityAddTraits(status == s ? .isSelected : [])
     }
 }
 

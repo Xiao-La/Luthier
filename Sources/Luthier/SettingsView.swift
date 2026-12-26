@@ -226,7 +226,7 @@ private struct SpeechSettings: View {
                 ForEach(voices, id: \.identifier) { v in Text("\(v.name) (\(Locale(identifier: "en").localizedString(forIdentifier: v.language) ?? v.language))\(v.quality == .default ? "" : ", high quality")").tag(v.identifier) }
             }
             HStack { Text("Speed"); Slider(value: $rate, in: 0.6...1.3).frame(maxWidth: 220).accessibilityLabel("Speed") }
-            Button("Play a Sample") { Speaker.shared.say(sample, language: model.language) }
+            Button("Play a Sample") { Speaker.shared.say(sample, language: model.language) }.pillOnTouch()
             Text("More natural voices can be downloaded for free in \(Device.isTouch ? "Settings" : "System Settings"), under Accessibility, \(Device.isTouch ? "Read & Speak" : "Spoken Content").").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(24).frame(maxWidth: .infinity, alignment: .leading).onChange(of: model.language, initial: true) {
             voices = Voice.available(for: model.language)
@@ -248,7 +248,7 @@ private struct LibrarySettings: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Words you know").font(.headline)
             text("Marks the most common English words as known, so only the less common ones are highlighted. Nothing you noted yourself changes.")
-            Button("Set Vocabulary Level…") { model.choosingLevel = true }
+            Button("Set Vocabulary Level…") { model.choosingLevel = true }.pillOnTouch()
             Divider().padding(.vertical, 4)
             #if os(macOS)
             Text("Import from Lute").font(.headline)

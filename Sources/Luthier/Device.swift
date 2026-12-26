@@ -21,11 +21,15 @@ extension View {
     }
 
     /// A popover of this size, or the whole sheet where popovers become sheets.
-    func popoverSize(_ width: CGFloat, _ height: CGFloat? = nil) -> some View {
+    @ViewBuilder func popoverSize(_ width: CGFloat, _ height: CGFloat? = nil) -> some View {
         #if os(macOS)
         frame(width: width, height: height)
         #else
-        frame(idealWidth: width, maxWidth: .infinity, idealHeight: height, maxHeight: height == nil ? nil : .infinity).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        if let height {
+            frame(idealWidth: width, maxWidth: .infinity, idealHeight: height, maxHeight: .infinity).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        } else {
+            FittedSheet(content: self, width: width)
+        }
         #endif
     }
 
@@ -47,6 +51,22 @@ extension View {
         #endif
     }
 }
+
+#if !os(macOS)
+/// A popover as high as what is in it, also where it becomes a sheet.
+private struct FittedSheet<Content: View>: View {
+    let content: Content, width: CGFloat
+    @State private var height: CGFloat = 420
+    var body: some View {
+        let measured = content.fixedSize(horizontal: false, vertical: true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        Group {
+            // On its side a phone is lower than the content.
+            if Device.name == "iPhone" { ScrollView { measured.padding(.top, 14) }.scrollBounceBehavior(.basedOnSize) } else { measured }
+        }
+        .frame(idealWidth: width, maxWidth: .infinity).presentationDetents([.height(height + 14)]).presentationDragIndicator(.visible)
+    }
+}
+#endif
 
 /// A box around a text field. All of it can be tapped to write, not just the line of text.
 struct FieldBox<Content: View>: View {

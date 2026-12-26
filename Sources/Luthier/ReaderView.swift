@@ -189,7 +189,7 @@ struct ReaderView: View {
                 Slider(value: Binding(get: { dragging ?? Double(book.page) }, set: { dragging = $0 }), in: 1...Double(max(2, book.pageCount))) { editing in
                     if !editing, let d = dragging { go(to: Int(d.rounded())); dragging = nil }
                 }
-                .controlSize(.small).frame(width: narrow ? nil : 180).accessibilityLabel("Page")
+                .controlSize(.small).frame(width: narrow ? nil : 180).accessibilityLabel("Page").accessibilityValue("\(book.page) of \(book.pageCount)")
                 Text("\(Int((dragging ?? Double(book.page)).rounded())) of \(book.pageCount)").font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.muted)
                     .frame(minWidth: 76, alignment: .leading)
             }.padding(.horizontal, 12)
@@ -352,9 +352,13 @@ struct ReaderView: View {
 
     private func continueSpeaking(_ s: Screen) {
         if s.isLastInSection && s.section.last >= book.pageCount { return voice.stop() }
+        guard let place = following(s), let size = cache.size else { return voice.stop() }
         next(s)
-        // The next page is laid out with the change of position.
-        Task { if let s = now { speak(s) } }
+        // Not `now`, which still shows the page that was just read.
+        var b = book
+        b.page = place.page; b.offset = place.offset
+        let new = screen(of: b, in: size)
+        Task { speak(new) }
     }
 
     // MARK: Turning pages
@@ -390,7 +394,10 @@ struct ReaderView: View {
             var b = book
             b.page = page; b.offset = offset
             let section = cache.section(store, b), range = NSRange(location: section.position(of: page, offset: offset), length: found)
-            Task { if let s = now { select(.init(range: range, rect: s.layout.rect(for: range, first: s.first)), s) } }
+            // Not `now`, which still shows the place that was left.
+            guard let size = cache.size else { return }
+            let s = screen(of: b, in: size)
+            Task { select(.init(range: range, rect: s.layout.rect(for: range, first: s.first)), s) }
         }
     }
 

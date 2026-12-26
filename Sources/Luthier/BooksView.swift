@@ -151,7 +151,8 @@ private struct BookRow: View {
     private var details: String {
         var parts: [String] = []
         if book.finished { parts.append("Finished") } else if book.page > 1 { parts.append("Page \(book.page) of \(book.pageCount)") }
-        parts.append("\(book.wordCount.formatted()) words")
+        // A phone has room for one line.
+        if !narrow || book.lastRead == nil { parts.append("\(book.wordCount.formatted()) words") }
         if let d = book.lastRead { parts.append(d.timeIntervalSinceNow > -60 ? "Read just now" : "Read \(d.formatted(.relative(presentation: .named)))") }
         return parts.joined(separator: "  ·  ")
     }
@@ -290,14 +291,21 @@ struct PasteTextView: View {
     @State private var text = ""
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Paste Text").font(.custom("Georgia", size: 22))
+            HStack {
+                Text("Paste Text").font(.custom("Georgia", size: 22))
+                // At the top the keyboard doesn't cover them.
+                if Device.isTouch { Spacer(); buttons }
+            }
             FieldBox { focus in TextField("Title", text: $title).textFieldStyle(.plain).padding(.vertical, 2).focused(focus) }
             TextEditor(text: $text).font(.custom("Georgia", size: 14)).scrollContentBackground(.hidden).padding(8).background(theme.fill, in: .rect(cornerRadius: 8)).frame(height: 260).accessibilityLabel("Text")
-            HStack {
-                Spacer()
+            if !Device.isTouch { HStack { Spacer(); buttons } }
+        }.font(.system(size: 14)).padding(24).foregroundStyle(theme.ink).sheetSize(520, background: theme.surface)
+        // A tap beside the sheet shouldn't lose what was written.
+        .interactiveDismissDisabled(!text.isEmpty)
+    }
+
+    @ViewBuilder private var buttons: some View {
                 Button("Cancel") { dismiss() }.buttonStyle(PillButton()).keyboardShortcut(.cancelAction)
                 Button("Add") { model.add(text: text, title: title); dismiss() }.buttonStyle(PillButton(prominent: true)).disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }.font(.system(size: 14)).padding(24).foregroundStyle(theme.ink).sheetSize(520, background: theme.surface)
     }
 }

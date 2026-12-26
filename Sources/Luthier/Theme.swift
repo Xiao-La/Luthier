@@ -117,6 +117,13 @@ struct PillButton: ButtonStyle {
     }
 }
 
+extension View {
+    /// Outside a list, a plain button on an iPad or iPhone looks like any other text.
+    @ViewBuilder func pillOnTouch() -> some View {
+        if Device.isTouch { buttonStyle(PillButton()) } else { self }
+    }
+}
+
 extension EnvironmentValues {
     /// Whether the window is as narrow as a phone.
     var isNarrow: Bool { get { self[NarrowKey.self] } set { self[NarrowKey.self] = newValue } }
