@@ -14,7 +14,8 @@ struct PicturesView: View {
     @State private var searching = true
     @State private var saving: URL?
     @State private var saved: URL?
-    @State private var asked = ""
+    @State private var asked: PictureSearch?
+    @State private var meanings: [PictureSearch] = []
     @State private var choosing = false
     @State private var choosingPhoto = false
     @State private var photo: PhotosPickerItem?
@@ -22,7 +23,7 @@ struct PicturesView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                TextField("Search pictures", text: $words).textFieldStyle(.plain).padding(.horizontal, 10).padding(.vertical, 6).background(theme.fill, in: .rect(cornerRadius: 8)).onSubmit { asked = words }
+                TextField("Search pictures", text: $words).textFieldStyle(.plain).padding(.horizontal, 10).padding(.vertical, 6).background(theme.fill, in: .rect(cornerRadius: 8)).onSubmit { let w = words.trimmingCharacters(in: .whitespaces); if !w.isEmpty { asked = PictureSearch(label: "", words: [w]) } }
                 Menu {
                     Button("Choose File…") { choosing = true }
                     #if os(macOS)
@@ -34,6 +35,18 @@ struct PicturesView: View {
                 } label: { Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(.rect) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
             }.font(.system(size: 13)).padding(10)
+            if meanings.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(meanings, id: \.self) { m in
+                            Button { asked = m } label: {
+                                Text(m.label).font(.system(size: 12.5)).lineLimit(1).frame(maxWidth: 210).fixedSize(horizontal: true, vertical: false).padding(.horizontal, 10).padding(.vertical, Device.isTouch ? 6 : 4)
+                                    .foregroundStyle(m == asked ? theme.onAccent : theme.ink).background(m == asked ? theme.accent : theme.fill, in: .capsule).contentShape(.capsule)
+                            }.buttonStyle(.plain).accessibilityAddTraits(m == asked ? .isSelected : []).help("Pictures of this meaning")
+                        }
+                    }.padding(.horizontal, 10)
+                }.padding(.bottom, 10)
+            }
             ScrollView {
                 if let note { Text(note).font(.system(size: 14)).foregroundStyle(theme.muted).padding(16).frame(maxWidth: .infinity, alignment: .leading) }
                 if searching { ProgressView().controlSize(.small).padding(24).frame(maxWidth: .infinity) }
@@ -53,13 +66,20 @@ struct PicturesView: View {
         }
         .onAppear {
             let english = lookup.language == .english ? BuiltInDictionary.shared : nil
-            words = english?.pictureWords(for: lookup.key, as: PartOfSpeech.of(lookup.text, in: lookup.sentence, at: lookup.offset)) ?? lookup.text
-            asked = words
+            meanings = english?.pictureSearches(for: lookup.key, as: PartOfSpeech.of(lookup.text, in: lookup.sentence, at: lookup.offset)) ?? []
+            words = english?.lookup(lookup.key).first?.word ?? lookup.text
+            asked = meanings.first ?? PictureSearch(label: "", words: [lookup.text])
         }
         .task(id: asked) {
-            guard !asked.isEmpty else { return }
+            guard let asked else { return }
             searching = true; note = nil; found = []
-            do { found = try await Pictures.search(asked); if found.isEmpty { note = "No pictures found." } } catch { if !Task.isCancelled { note = "Picture search can’t be reached. Check the internet connection." } }
+            // A few are chosen by the editors of Youdao for just this word.
+            async let chosen = asked == meanings.first ? picked() : []
+            do {
+                let results = try await Pictures.search(asked.words, language: lookup.language)
+                found = Pictures.mixed([await chosen + results])
+                if found.isEmpty { note = "No pictures found." }
+            } catch { if !Task.isCancelled { found = await chosen; if found.isEmpty { note = "Picture search can’t be reached. Check the internet connection." } } }
             if !Task.isCancelled { searching = false }
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.image]) { result in
@@ -73,11 +93,17 @@ struct PicturesView: View {
         .dropDestination(for: Data.self) { items, _ in items.first.map(attach) != nil }
     }
 
+    private func picked() async -> [Pictures.Result] {
+        guard lookup.language == .english, Dictionaries.shared.visible(for: .english).contains(where: { $0.kind == .youdao }) else { return [] }
+        let pictures = (try? await Youdao.lookup(words.isEmpty ? lookup.word : words))??.pictures ?? []
+        return pictures.map { .init(thumbnail: $0, full: $0, title: "") }
+    }
+
     private func attach(_ r: Pictures.Result) async {
         saving = r.id; note = nil
         do {
             let data = try await Pictures.download(r)
-            model.perform { try $0.setPicture(data, for: $0.terms[lookup.key] ?? Term(text: lookup.text, status: .new, language: lookup.language)) }
+            model.perform { try $0.setPicture(data, for: $0.draft(lookup.key, text: lookup.text, language: lookup.language)) }
             saved = r.id
         } catch { note = "That picture couldn’t be downloaded. Try another one." }
         saving = nil
@@ -85,6 +111,6 @@ struct PicturesView: View {
 
     private func attach(_ data: Data) {
         guard let small = Pictures.reduced(data) else { note = "That isn’t a picture."; return }
-        model.perform { try $0.setPicture(small, for: $0.terms[lookup.key] ?? Term(text: lookup.text, status: .new, language: lookup.language)) }
+        model.perform { try $0.setPicture(small, for: $0.draft(lookup.key, text: lookup.text, language: lookup.language)) }
     }
 }

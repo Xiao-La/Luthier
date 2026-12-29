@@ -11,6 +11,8 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --build-system native "${flags[@]}" --show-bin-path)/Luthier" "$app/Contents/MacOS/"
 cp Scripts/Info.plist "$app/Contents/"
+# Its own settings, so that a check never takes part in syncing the real library.
+if [ "${1:-}" = --driver ]; then sed -i '' 's/app.luthier.reader/app.luthier.driver/' "$app/Contents/Info.plist"; fi
 if [ ! -f build/Luthier.icns ] || [ Scripts/icon.swift -nt build/Luthier.icns ]; then swift Scripts/icon.swift build/Luthier.iconset && iconutil -c icns build/Luthier.iconset -o build/Luthier.icns; fi
 cp build/Luthier.icns Resources/dictionary.db Resources/Alice.epub Resources/Notices.txt "$app/Contents/Resources/"
 codesign --force --sign - "$app"

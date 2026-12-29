@@ -7,6 +7,21 @@ public enum Youdao {
         public var senses: [String] = []
         /// Dictionary form, when the word looked up is an inflection.
         public var base = ""
+        /// Explanations in English from WordNet, by part of speech.
+        public var english: [String] = []
+        public var examples: [String: String] = [:]
+        /// Pictures chosen for this word by the dictionary's editors.
+        public var pictures: [URL] = []
+
+        public var layout: EntryLayout {
+            var l = EntryLayout(chinese: senses.map(Youdao.tidied), english: [])
+            for line in english {
+                guard let m = line.firstMatch(of: #/^([a-z]+\.)? ?(.+)$/#) else { continue }
+                let text = String(m.2)
+                l.add([.init(text: text, example: examples[text] ?? "")], as: EntryLayout.part(String(m.1 ?? "")))
+            }
+            return l
+        }
     }
 
     public static func lookup(_ term: String) async throws -> Entry? {
@@ -27,7 +42,34 @@ public enum Youdao {
         for item in word["trs"] as? [[String: Any]] ?? [] {
             for tr in item["tr"] as? [[String: Any]] ?? [] { let s = line(tr["l"]); if !s.isEmpty { e.senses.append(s) } }
         }
+        if let ee = (root["ee"] as? [String: Any])?["word"] as? [String: Any] {
+            // For "went" the Chinese part names "wend", the English one "go".
+            let base = line((ee["return-phrase"] as? [String: Any])?["l"])
+            if !e.base.isEmpty, !base.isEmpty { e.base = base }
+            for item in ee["trs"] as? [[String: Any]] ?? [] {
+                let part = item["pos"] as? String ?? ""
+                for tr in item["tr"] as? [[String: Any]] ?? [] {
+                    let s = line(tr["l"])
+                    guard !s.isEmpty, part != "abstract:" else { continue }
+                    e.english.append(part + " " + s)
+                    if let f = ((tr["exam"] as? [String: Any])?["i"] as? [String: Any])?["f"] as? [String: Any], let l = (f["l"] as? [Any])?.first { e.examples[s] = line(l) }
+                }
+            }
+        }
+        for p in (root["pic_dict"] as? [String: Any])?["pic"] as? [[String: Any]] ?? [] {
+            if let s = p["image"] as? String, let url = URL(string: s), url.scheme == "https" { e.pictures.append(url) }
+        }
         return e.senses.isEmpty ? nil : e
+    }
+
+    /// Written the way the built-in dictionary writes its lines, so that both can be set the same way.
+    static func tidied(_ line: String) -> String {
+        var s = line.replacing(#/^【名】\s*/#, with: "[人名] ").replacing(#/[。.]$/#, with: "")
+        // "（Wand）（英、德）万德（人名）", which stands under "n." as well.
+        if s.contains("人名"), s.contains(#/（[A-Z][a-z]*）/#), !s.hasPrefix("[") { s = "[人名] " + s.replacing(#/^[a-z]+\.\s*/#, with: "") }
+        // Long explanations have commas inside them; the meanings are then apart by semicolons.
+        if s.contains("；"), s.replacing(#/（[^）]*）/#, with: "").split(whereSeparator: { "，；".contains($0) }).contains(where: { $0.count > 16 }) { s = s.replacingOccurrences(of: "，", with: " ") }
+        return s
     }
 
     // Text is a string, or a list mixing strings and linked words.

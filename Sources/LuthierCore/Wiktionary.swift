@@ -10,6 +10,9 @@ public enum Wiktionary {
         public let base: String?
     }
 
+    /// Entries of the same word set like those of the other dictionaries.
+    public static func layout(_ entries: [Entry]) -> EntryLayout { EntryLayout(entries.map { ($0.part.lowercased(), $0.senses.map { .init(text: $0) }) }) }
+
     public static func page(_ word: String) -> URL { URL(string: "https://en.wiktionary.org/wiki/\(escaped(word))")! }
     private static func escaped(_ word: String) -> String {
         word.replacingOccurrences(of: " ", with: "_").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?;"))) ?? ""

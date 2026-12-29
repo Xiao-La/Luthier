@@ -39,6 +39,8 @@ struct ReaderView: View {
     /// How much of the page the on-screen keyboard covers.
     @State private var keyboard = 0.0
     @State private var narrow = false
+    /// The page is set once the window has changed to the reader, so that a tap on a book is answered at once.
+    @State private var ready = false
     @Environment(\.scenePhase) private var phase
 
     private enum Popover: Identifiable { case contents, search, style; var id: Self { self } }
@@ -79,25 +81,10 @@ struct ReaderView: View {
 
     var body: some View {
         GeometryReader { window in
-            let size = CGSize(width: window.size.width, height: max(100, window.size.height - footerHeight)), screen = screen(in: size)
-            VStack(spacing: 0) {
-                page(screen).frame(height: size.height)
-                footer(screen)
-            }
-            .overlay(alignment: .topLeading) { hoverCard(screen, in: size) }
-            .overlay(alignment: .topLeading) {
-                if let lookup {
-                    WordPanel(lookup: lookup, translating: $translating, window: CGSize(width: window.size.width, height: window.size.height - keyboard), covered: keyboard, word: screen.layout.rect(for: lookup.range, first: screen.first),
-                              marked: mark(covering: lookup, screen) != nil, highlight: { toggleHighlight(screen) }, copy: { copy() },
-                              open: { word in self.lookup = Lookup(key: Tokenizer.key(word, language: book.language), text: word, sentence: lookup.sentence, range: lookup.range, rect: lookup.rect) },
-                              close: close)
-                }
-            }
-            .overlay(alignment: .bottom) { VStack(spacing: 0) { elsewhereBar; undoBar }.padding(.bottom, footerHeight) }
-            .background { shortcuts(screen) }
-            .onChange(of: window.size.width, initial: true) { narrow = window.size.width < 600 }
-            .onChange(of: voice.finished) { if voice.isOn { continueSpeaking(screen) } }
+            // At first there may be no size yet, and setting a chapter in columns of no width takes seconds.
+            if ready, window.size.width > 150 { reader(window) } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
+        .task { try? await Task.sleep(for: .milliseconds(20)); ready = true }
         .coordinateSpace(.named("reader"))
         .background(theme.paper)
         .navigationTitle(book.title)
@@ -127,6 +114,27 @@ struct ReaderView: View {
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
+    }
+
+    private func reader(_ window: GeometryProxy) -> some View {
+        let size = CGSize(width: window.size.width, height: max(100, window.size.height - footerHeight)), screen = screen(in: size)
+        return VStack(spacing: 0) {
+            page(screen).frame(height: size.height)
+            footer(screen)
+        }
+        .overlay(alignment: .topLeading) { hoverCard(screen, in: size) }
+        .overlay(alignment: .topLeading) {
+            if let lookup {
+                WordPanel(lookup: lookup, translating: $translating, window: CGSize(width: window.size.width, height: window.size.height - keyboard), covered: keyboard, word: screen.layout.rect(for: lookup.range, first: screen.first),
+                          marked: mark(covering: lookup, screen) != nil, highlight: { toggleHighlight(screen) }, copy: { copy() },
+                          open: { word in self.lookup = Lookup(key: Tokenizer.key(word, language: book.language), text: word, sentence: lookup.sentence, range: lookup.range, rect: lookup.rect) },
+                          close: close)
+            }
+        }
+        .overlay(alignment: .bottom) { VStack(spacing: 0) { elsewhereBar; undoBar }.padding(.bottom, footerHeight) }
+        .background { shortcuts(screen) }
+        .onChange(of: window.size.width, initial: true) { narrow = window.size.width < 600 }
+        .onChange(of: voice.finished) { if voice.isOn { continueSpeaking(screen) } }
     }
 
     private func canvas(_ s: Screen) -> PageCanvas {
@@ -304,7 +312,7 @@ struct ReaderView: View {
         case .status(let status):
             guard let lookup, !lookup.isPassage else { return }
             model.perform { store in
-                var t = store.terms[lookup.key] ?? Term(text: lookup.text, status: status, language: lookup.language)
+                var t = store.draft(lookup.key, text: lookup.text, language: lookup.language)
                 t.status = status
                 try store.save(t)
             }

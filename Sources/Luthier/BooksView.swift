@@ -159,10 +159,18 @@ private struct ContinueReading: View {
             }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(OpensBook())
         .padding(.bottom, 26)
         .overlay(alignment: .bottom) { theme.line.frame(height: 1) }
         .padding(.bottom, 10)
+    }
+}
+
+/// Shows clearly that a book has been touched.
+private struct OpensBook: ButtonStyle {
+    @Environment(\.theme) private var theme
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background { if configuration.isPressed { theme.fill.clipShape(.rect(cornerRadius: 8)).padding(.horizontal, -10) } }.opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 
@@ -195,7 +203,7 @@ private struct BookRow: View {
                 }
                 .padding(.vertical, 13).contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(OpensBook())
             Menu { BookActions(book: book, delete: delete, edit: edit) } label: { Image(systemName: "ellipsis").frame(width: 28, height: 28).contentShape(.rect) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().foregroundStyle(theme.muted)
                 .accessibilityLabel("More")
@@ -234,7 +242,7 @@ private struct BookTile: View {
                 Text(book.finished ? "Finished" : book.page > 1 ? "\(Int(Double(book.page) / Double(max(1, book.pageCount)) * 100))%" : "\(book.wordCount.formatted()) words").font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.muted)
                 if let store = model.store { CoverageBar(coverage: store.coverage(of: book.id)).frame(height: 6) }
             }.contentShape(.rect)
-        }.buttonStyle(.plain).contextMenu { BookActions(book: book, delete: delete, edit: edit) }
+        }.buttonStyle(OpensBook()).contextMenu { BookActions(book: book, delete: delete, edit: edit) }
     }
 }
 

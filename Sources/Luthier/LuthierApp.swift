@@ -69,14 +69,11 @@ final class AppModel {
     init() {
         do { store = try Store() } catch { message = Message(title: "Luthier can’t open its library", text: error.localizedDescription) }
         _ = Dictionaries.shared
+        Task { [store] in if let forms = await Task.detached(priority: .userInitiated, operation: { BuiltInDictionary.shared?.forms() }).value { store?.forms = forms } }
         sync = store.map(LibrarySync.init)
         sync?.onRename = { [weak self] new in if let id = self?.reading, let other = new[id] { self?.reading = other } }
         #if DRIVER
-        if let path = ProcessInfo.processInfo.environment["LUTHIER_DRIVER"] { TestDriver.start(path)
-            #if os(macOS)
-            TestDriver.model = self
-            #endif
-        }
+        if let path = ProcessInfo.processInfo.environment["LUTHIER_DRIVER"] { TestDriver.start(path); TestDriver.model = self }
         #endif
     }
 

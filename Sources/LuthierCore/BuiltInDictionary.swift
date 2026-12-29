@@ -9,6 +9,8 @@ public final class BuiltInDictionary: @unchecked Sendable {
         /// Place in a list of words by frequency; 1 is the most common.
         public var rank: Int?
         public var id: String { word }
+        /// Whether it is explained in English under this very form, as "glasses" is.
+        var isListed = false
         /// The part of speech to show first.
         public var part: String?
         public var layout: EntryLayout { EntryLayout(chinese: chinese, english: english).leading(with: part) }
@@ -29,15 +31,47 @@ public final class BuiltInDictionary: @unchecked Sendable {
     /// How the word itself is said, not the one it is a form of.
     public func phonetic(of term: String) -> String? { let key = Tokenizer.key(term); return find(term).first { Tokenizer.key($0.word) == key }?.phonetic }
 
-    /// What to search pictures for. A thing is found by its name, but "peep" gives charts of breathing machines until it is "peep look furtively".
-    public func pictureWords(for term: String, as part: String?) -> String? {
-        guard let part, ["verb", "adjective", "adverb"].contains(part) else { return nil }
-        for e in lookup(term, as: part) {
-            guard let meaning = e.layout.groups.first(where: { $0.part == part })?.english.first(where: { !$0.isDated && $0.field.isEmpty })?.text else { continue }
-            let words = meaning.prefix { !",;(:".contains($0) }.split(separator: " ")
-            if (1...7).contains(words.count) { return ([e.word] + words.map(String.init)).joined(separator: " ") }
+    /// What to search pictures for: the meaning that fits first, then the others.
+    /// A name alone is not enough, as "grunt" gives soldiers from a game; its explanation alone gives diagrams. Results of both are mixed.
+    public func pictureSearches(for term: String, as part: String?) -> [PictureSearch] {
+        guard let e = lookup(term, as: part).first else { return [] }
+        var out: [PictureSearch] = []
+        for g in e.layout.groups {
+            for m in g.english where !m.isDated {
+                let whole = m.text.prefix { !";(:".contains($0) }, start = whole.prefix { $0 != "," }
+                // A comma may stand between two adjectives, as in "a grunting, low, animal-like noise".
+                var words = (start.split(separator: " ").count > 3 || !whole.contains(",") ? String(start) : whole.replacingOccurrences(of: ",", with: "")).split(separator: " ").drop { ["a", "an", "the"].contains($0.lowercased()) }.map(String.init)
+                if words.count > 8 {
+                    words = Array(words.prefix(8))
+                    // Not cut off after "used for".
+                    while words.count > 1, ["a", "an", "the", "of", "or", "and", "in", "on", "at", "to", "for", "with", "by", "from", "as", "that", "which", "used", "is", "are", "especially"].contains(words.last!) { words.removeLast() }
+                }
+                let gloss = words.joined(separator: " ")
+                guard !gloss.isEmpty, !out.contains(where: { $0.label == gloss }) else { continue }
+                var searches = [e.word + " " + gloss]
+                // Only the first meaning is likely to be what the word alone finds.
+                if out.isEmpty {
+                    switch g.part {
+                    case "verb": if let doing = doing(e.word) { searches.insert("person " + doing, at: 0) }
+                    // Alone, these find names: "furious" gives films, "tawny" an actress.
+                    case "adjective", "adverb": break
+                    default: searches.insert(e.word, at: 0)
+                    }
+                }
+                out.append(PictureSearch(label: gloss, words: searches))
+                if out.count == 8 { return out }
+            }
         }
-        return nil
+        return out.isEmpty ? [PictureSearch(label: e.word, words: [e.word])] : out
+    }
+
+    /// "peeping" for "peep"
+    private func doing(_ word: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        var out: String?
+        try? db.run("SELECT form FROM form WHERE base=? AND form LIKE '%ing' LIMIT 1", [Tokenizer.key(word)]) { out = $0.string(0) }
+        return out
     }
 
     private func find(_ term: String) -> [Entry] {
@@ -55,6 +89,7 @@ public final class BuiltInDictionary: @unchecked Sendable {
         for b in bases where !out.contains(where: { Tokenizer.key($0.word) == b }) {
             guard let e = entry(b) else { continue }
             // "went" repeats what stands under "go".
+            if let first = out.first?.english.first, !e.english.contains(first) { out[0].isListed = true }
             if !out.isEmpty, !Set(out[0].english).isDisjoint(with: e.english) { out[0].english = [] }
             out.append(e)
         }
@@ -65,9 +100,25 @@ public final class BuiltInDictionary: @unchecked Sendable {
     private static func arranged(_ found: [Entry], _ part: String?) -> [Entry] {
         var out = found
         guard let own = out.first else { return out }
-        let forms = own.layout.forms
+        var forms = own.layout.forms
         // "fell" is nearly always the past of "fall", and only rarely a word of its own.
         if out.count > 1, forms.contains(where: { $0.contains("past") || $0.contains("third") }), part == nil || part == "verb", let base = out[1].rank, part == "verb" || base * 2 < own.rank ?? .max { out.remove(at: 0); out.append(own) }
+        // "twitched" has an entry that says the same as "twitch", only shorter and without the English.
+        if out.count == 2, let i = out.firstIndex(where: { $0.word == own.word }) {
+            let l = own.layout, base = out[1 - i], known = Set(base.layout.groups.flatMap(\.chinese).flatMap(\.words)), verb = own.word.hasSuffix("ed") || own.word.hasSuffix("ing")
+            if own.rank == nil, !own.isListed, verb || !forms.isEmpty || !l.groups.isEmpty && l.groups.flatMap(\.chinese).flatMap(\.words).allSatisfy(known.contains) {
+                out.remove(at: i)
+                if forms.isEmpty { forms = ["form of " + base.word] }
+            } else if own.word.hasSuffix("s"), own.rank ?? .max > (base.rank ?? .max / 4) * 3, !["glasses", "spectacles", "goods", "customs", "manners"].contains(own.word) {
+                // "wings" are first of all those of a bird.
+                out = [base, own]
+            }
+        } else if out.count > 2, own.rank == nil, out[0].word == own.word {
+            // "leaves" on a tree, unless someone leaves.
+            func words(_ e: Entry) -> Set<String> { Set(e.layout.groups.flatMap(\.chinese).flatMap(\.words)) }
+            let mine = words(own), near = out.dropFirst().filter { !words($0).isDisjoint(with: mine) }, far = out.dropFirst().filter { words($0).isDisjoint(with: mine) }
+            out = part == "verb" ? far + near + [own] : [own] + near + far
+        }
         // Nothing left to say about "went" itself.
         if out.count > 1 { out.removeAll { e in e.word == own.word && e.layout.groups.isEmpty && e.layout.fields.isEmpty } }
         // Stands with the word it is a form of, not with "wound" in the arm.
@@ -84,6 +135,19 @@ public final class BuiltInDictionary: @unchecked Sendable {
                       english: Self.senses(r.string(3)), rank: r.isNull(4) ? nil : r.int(4))
         }
         return e
+    }
+
+    /// Forms to be learned together with their base form: "wands" with "wand", "whispered" with "whisper".
+    /// Left out are those that are, going by how common they are, words of their own ("evening", "ground"), and those of two words ("leaves").
+    public func forms() -> [String: String] {
+        lock.lock()
+        defer { lock.unlock() }
+        var out: [String: String] = [:]
+        try? db.run("""
+            SELECT form.form, max(form.base) FROM form JOIN entry b ON b.word=form.base LEFT JOIN entry e ON e.word=form.form GROUP BY form.form
+            HAVING count(*)=1 AND (e.rank IS NULL OR e.rank>=5000 AND e.rank>=3*b.rank OR e.rank>=2400 AND e.rank>=8*b.rank)
+            """) { out[$0.string(0)] = $0.string(1) }
+        return out
     }
 
     /// The most common words with all their forms, for telling the app what you already know.

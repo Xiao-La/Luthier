@@ -345,11 +345,27 @@ private func split(_ s: String, _ tag: String) -> [String] { Tokenizer.tokens(in
     }
 }
 
+@Test func youdaoIsSetLikeTheBuiltInDictionary() {
+    let json = #"{"ec":{"word":[{"ukphone":"tʌɡ","prototype":"tug","return-phrase":{"l":{"i":"tugged"}},"trs":[{"tr":[{"l":{"i":["v. （用力地）拉，拖；穿（衣服）（tug 的过去式和过去分词）"]}}]},{"tr":[{"l":{"i":["n.  （Tug）塔格（人名）"]}}]}]}]},"ee":{"word":{"return-phrase":{"l":{"i":"tug"}},"trs":[{"pos":"v.","tr":[{"l":{"i":"pull hard"},"exam":{"i":{"f":{"l":[{"i":"he tugged at the rope"}]}}}}]}]}},"pic_dict":{"pic":[{"image":"https://a.b/c.png?"}]}}"#
+    let e = Youdao.parse(Data(json.utf8)), l = e?.layout
+    #expect(l?.groups.map(\.part) == ["verb"] && l?.groups.first?.chinese.first?.words == ["（用力地）拉", "拖", "穿（衣服）"])
+    #expect(l?.groups.first?.english == [.init(text: "pull hard", example: "he tugged at the rope")])
+    #expect(l?.forms == ["past tense and past participle of tug"] && l?.fields.first?.name == "人名" && e?.pictures.count == 1)
+}
+
 @Test func pictureWords() throws {
     let d = try BuiltInDictionary(URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../Resources/dictionary.db"))
-    for (w, p) in [("peeped", "verb"), ("tumbling", "verb"), ("grumbled", "verb"), ("curious", "adjective"), ("hurried", "verb"), ("dreadfully", "adverb"), ("swooping", "verb"), ("furious", "adjective"), ("whispered", "verb")] { print("PICTURES", w, "->", d.pictureWords(for: w, as: p) ?? "-") }
-    #expect(d.pictureWords(for: "peeped", as: "verb") == "peep look furtively")
-    #expect(d.pictureWords(for: "hedgehog", as: "noun") == nil)
+    #expect(d.pictureSearches(for: "peeped", as: "verb").first == .init(label: "look furtively", words: ["person peeping", "peep look furtively"]))
+    #expect(d.pictureSearches(for: "furious", as: "adjective").first?.words == ["furious marked by extreme and violent energy"])
+    #expect(d.pictureSearches(for: "bludgeon", as: "noun").first?.words == ["bludgeon", "bludgeon club used as a weapon"])
+    let trunk = d.pictureSearches(for: "trunk", as: "noun")
+    #expect(trunk.prefix(2).map(\.label) == ["main stem of a tree", "luggage consisting of a large strong case"] && trunk[1].words.count == 1)
+    #expect(d.pictureSearches(for: "zzqxv", as: nil).isEmpty)
+    // One of each in turn, and nothing twice.
+    func r(_ n: String) -> Pictures.Result { let u = URL(string: "https://a.b/" + n)!; return .init(thumbnail: u, full: u, title: n) }
+    #expect(Pictures.mixed([[r("a"), r("b")], [r("a"), r("c"), r("d")]]).map(\.title) == ["a", "b", "c", "d"])
+    #expect(Pictures.market(.english).map(\.value) == ["en-US", "en", "US", "1"] && Pictures.market(Language("fr")).first?.value == "fr-FR")
+    #expect(Pictures.isForeign("Trunk技术", to: .english) && !Pictures.isForeign("Trunk技术", to: Language("zh-Hans")) && !Pictures.isForeign("Élan", to: .english))
 }
 
 @Test func builtInEntryLayout() throws {
@@ -375,7 +391,9 @@ private func split(_ s: String, _ tag: String) -> [String] { Tokenizer.tokens(in
     // Every entry of the real dictionary can be laid out, and nothing the reader needs is lost.
     let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../Resources"), d = try BuiltInDictionary(resources.appending(path: "dictionary.db"))
     // What a reader most likely means comes first.
-    #expect(["fell", "saw", "went", "glasses", "better", "feeling", "leaves"].map { d.lookup($0).map(\.word) } == [["fall", "fell"], ["see", "saw"], ["go"], ["glasses", "glass"], ["better", "good"], ["feeling", "feel"], ["leaves", "leave", "leaf"]])
+    #expect(["fell", "saw", "went", "glasses", "better", "feeling", "leaves"].map { d.lookup($0).map(\.word) } == [["fall", "fell"], ["see", "saw"], ["go"], ["glasses", "glass"], ["better", "good"], ["feeling", "feel"], ["leaves", "leaf", "leave"]])
+    #expect(["blisters", "twitched", "tugged"].map { d.lookup($0).map(\.word) } == [["blister"], ["twitch"], ["tug"]] && d.lookup("wings").map(\.word) == ["wing", "wings"] && d.lookup("trunks").map(\.word) == ["trunk", "trunks"])
+    #expect(d.lookup("leaves", as: "verb").map(\.word) == ["leave", "leaf", "leaves"])
     #expect(d.lookup("wound", as: "noun").map(\.forms.count) == [0, 1])
     #expect(d.phonetic(of: "fell") == "fel" && d.phonetic(of: "went") == "went")
     #expect(d.lookup("went")[0].forms == ["past tense of go"])

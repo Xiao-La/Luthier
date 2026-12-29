@@ -18,7 +18,8 @@ public struct EntryLayout: Equatable, Sendable {
     public struct Group: Equatable, Sendable, Identifiable {
         /// "noun"
         public var part: String
-        public var short: String { ["noun": "n.", "verb": "v.", "adjective": "adj.", "adverb": "adv.", "preposition": "prep.", "conjunction": "conj.", "pronoun": "pron.", "interjection": "int.", "number": "num.", "article": "art.", "abbreviation": "abbr.", "prefix": "pref."][part] ?? "" }
+        public var short: String { ["proper noun": "name", "determiner": "det.", "participle": "part.", "particle": "part.", "phrase": "phr.", "idiom": "phr.", "proverb": "prov.", "suffix": "suf.", "contraction": "contr.",
+                                    "noun": "n.", "verb": "v.", "adjective": "adj.", "adverb": "adv.", "preposition": "prep.", "conjunction": "conj.", "pronoun": "pron.", "interjection": "int.", "number": "num.", "article": "art.", "abbreviation": "abbr.", "prefix": "pref."][part] ?? (part.count > 6 ? part.prefix(4) + "." : part) }
         public var chinese: [Row] = [], english: [Meaning] = []
         public var id: String { part }
     }
@@ -33,7 +34,7 @@ public struct EntryLayout: Equatable, Sendable {
     public init(chinese: [String], english: [String]) {
         for line in chinese {
             var line = line.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "...", with: "…")
-            for m in line.matches(of: #/[(（]?\s*(?<base>[A-Za-z][A-Za-z' -]*?)\s*的(?<kind>(?:过去|现在分词|复数|第三人称|比较级|最高级)[^)）,，;；]*)[)）]?/#).reversed() {
+            for m in line.matches(of: #/[(（]?\s*(?<base>[A-Za-z][A-Za-z' -]*?)\s*的(?<kind>(?:过去|现在分词|(?:名词)?复数|第三人称|比较级|最高级)[^)）,，;；]*)[)）]?/#).reversed() {
                 let form = Self.kind(String(m.kind)) + " of " + m.base
                 if !forms.contains(form) { forms.insert(form, at: 0) }
                 line.removeSubrange(m.range)
@@ -68,6 +69,15 @@ public struct EntryLayout: Equatable, Sendable {
         groups.removeAll { $0.chinese.isEmpty && $0.english.isEmpty }
         let general = Set(groups.flatMap(\.chinese).flatMap(\.words))
         fields = fields.map { Field(name: $0.name, words: $0.words.filter { !general.contains($0) }) }.filter { !$0.words.isEmpty }
+    }
+
+    /// For dictionaries that explain in English and say what each part of speech is.
+    public init(_ parts: [(part: String, meanings: [Meaning])]) { for p in parts { add(p.meanings, as: p.part) } }
+
+    public mutating func add(_ meanings: [Meaning], as part: String) {
+        guard !meanings.isEmpty else { return }
+        let g = group(part)
+        groups[g].english += meanings.filter { !groups[g].english.contains($0) }
     }
 
     /// With one part of speech before the others.

@@ -1,5 +1,6 @@
 #if DRIVER && os(macOS)
 import AppKit
+import WebKit
 
 /// Test builds only: carries out "click x y", "drag x y x y" and "key text" lines written to a file,
 /// as real events inside the app, so a check doesn't take over the mouse. Positions count from the window's top left.
@@ -35,7 +36,19 @@ import AppKit
                 NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                  context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!, atStart: false)
             }
+        case "open": model?.reading = n.first.flatMap { i in model?.store?.books.sorted { $0.title < $1.title }.dropFirst(max(0, Int(i) - 1)).first?.id }
         case "export": if let model, let store = model.store { model.export(Array(store.terms.values.filter { !$0.translation.isEmpty || $0.status.rawValue < 6 }), anki: words[1] == "anki") }
+        case "find":
+            func page(_ v: NSView) -> PageView? { v as? PageView ?? v.subviews.lazy.compactMap(page).first }
+            if let v = window.contentView.flatMap(page), let t = v.page.tokens.first(where: { $0.key == words[1] }) { v.page.onHit(v.page.hit(t.range), nil) }
+        case "web", "press":
+            // The web page beside a word: a picture of it, or a click on what a selector finds.
+            func web(_ v: NSView) -> WKWebView? { v as? WKWebView ?? v.subviews.lazy.compactMap(web).first }
+            guard let v = window.contentView.flatMap(web) else { return }
+            if words[0] == "press" { v.callAsyncJavaScript("document.querySelector(s).click()", arguments: ["s": words.dropFirst().joined(separator: " ")], in: nil, in: .defaultClient); return }
+            v.takeSnapshot(with: nil) { image, _ in
+                if let tiff = image?.tiffRepresentation { try? NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: words[1])) }
+            }
         case "size": window.setContentSize(CGSize(width: n[0], height: n[1]))
         case "theme":
             let dark = ["night", "black"].contains(words[1])
@@ -56,6 +69,7 @@ import UIKit
 
 /// The same for the touch interface when it runs as a Mac app: sets the window to a device's size and acts on the page.
 @MainActor enum TestDriver {
+    static weak var model: AppModel?
     static func start(_ path: String) {
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
             MainActor.assumeIsolated {
@@ -78,7 +92,18 @@ import UIKit
             #if targetEnvironment(macCatalyst)
             scene.requestGeometryUpdate(.Mac(systemFrame: CGRect(origin: CGPoint(x: 60, y: 60), size: CGSize(width: n[0] * 0.77, height: n[1] * 0.77))))
             #endif
+        case "open": model?.reading = n.first.flatMap { i in model?.store?.books.sorted { $0.title < $1.title }.dropFirst(max(0, Int(i) - 1)).first?.id }
         case "theme": UserDefaults.standard.set(false, forKey: "followSystem"); UserDefaults.standard.set(words[1] == "night" || words[1] == "black", forKey: "prefersDark"); UserDefaults.standard.set(words[1], forKey: words[1] == "night" || words[1] == "black" ? "darkTheme" : "lightTheme")
+        case "find": if let p = page(in: window), let t = p.page.tokens.first(where: { $0.key == words[1] }) { p.page.onHit(p.page.hit(t.range), nil) }
+        case "shot":
+            // Works while the screen is locked, unlike a picture taken by the system.
+            // A sheet has a view of its own.
+            var top = window.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            guard let view = top?.presentingViewController == nil ? window : top?.view else { return }
+            let image = UIGraphicsImageRenderer(bounds: view.bounds).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
+            try? image.pngData()?.write(to: URL(fileURLWithPath: words[1]))
+        case "set": UserDefaults.standard.set(words.dropFirst(2).joined(separator: " "), forKey: words[1])
         default: page(in: window)?.test(words[0], n)
         }
     }

@@ -121,6 +121,8 @@ public final class Store {
         self.terms = terms
         phrases = [:]; unspaced = [:]; phrasesVersion += 1
         for key in terms.keys { index(phrase: key) }
+        stored = [:]
+        gather()
         termsVersion += 1
     }
 
@@ -130,8 +132,73 @@ public final class Store {
     public func term(for key: String) -> Term? {
         if let t = terms[key] { return t }
         // "couldn't" counts as "couldn", the way it was learned in Lute.
-        guard let i = key.firstIndex(of: "'") else { return nil }
-        return terms[String(key[..<i])]
+        if let i = key.firstIndex(of: "'"), let t = terms[String(key[..<i])] { return t }
+        let root = root(of: key)
+        if root != key, let t = terms[root], t.status != .ignored { return t }
+        return families[root].flatMap(newest)
+    }
+
+    // MARK: One word in several forms
+
+    /// "wands" → "wand": forms that aren't words of their own, from the dictionary.
+    @ObservationIgnored public var forms: [String: String] = [:] { didSet { gather(); termsVersion += 1 } }
+    /// The saved forms of a word, by its base form. They are learned as one: the status given last counts for all of them.
+    /// A word marked as ignored stands alone, as "wood" the name says nothing about "woods".
+    @ObservationIgnored private var families: [String: [String]] = [:]
+    /// What the database says for words that show the status of another form.
+    @ObservationIgnored private var stored: [String: Status] = [:]
+
+    /// The base form filled in, or else the one the dictionary knows. A word that is its own base form is kept apart.
+    private func base(of key: String) -> String? {
+        guard let t = terms[key], !t.parent.isEmpty else { return forms[key] }
+        let parent = Tokenizer.key(t.parent, language: t.language)
+        return parent == key ? nil : parent
+    }
+
+    private func root(of key: String) -> String {
+        var path = [key]
+        while let next = base(of: path[path.count - 1]) {
+            // Two words may name each other.
+            if let i = path.firstIndex(of: next) { return path[i...].min()! }
+            path.append(next)
+        }
+        return path[path.count - 1]
+    }
+
+    private func newest(_ keys: [String]) -> Term? {
+        keys.compactMap { terms[$0] }.filter { $0.status != .ignored }.max { ($0.updated, $0.key) < ($1.updated, $1.key) }
+    }
+
+    private func gather() {
+        for (key, status) in stored { terms[key]?.status = status }
+        stored = [:]; families = [:]
+        for key in terms.keys { families[root(of: key), default: []].append(key) }
+        for (root, keys) in families where keys.count > 1 { share(root) }
+    }
+
+    private func share(_ root: String) {
+        guard let keys = families[root], keys.count > 1, let status = newest(keys)?.status else { return }
+        for key in keys {
+            guard let old = terms[key]?.status, old != .ignored, old != status else { continue }
+            if stored[key] == nil { stored[key] = old } else if stored[key] == status { stored[key] = nil }
+            terms[key]!.status = status
+        }
+    }
+
+    /// The word this one is learned as a form of, if any.
+    public func baseForm(of key: String) -> String? { let root = root(of: key); return root == key ? nil : root }
+
+    /// Other forms learned together with a word, the base form first.
+    public func otherForms(of key: String) -> [String] {
+        _ = termsVersion
+        if terms[key]?.status == .ignored { return [] }
+        let root = root(of: key), saved = (families[root] ?? []).filter { terms[$0]?.status != .ignored }.sorted()
+        return ((terms[root]?.status == .ignored ? [] : [root]) + saved.filter { $0 != root }).filter { $0 != key }.map { terms[$0]?.text ?? Language.word(ofKey: $0) }
+    }
+
+    /// A word as it is saved, or ready to be. What is known of its other forms holds for it too.
+    public func draft(_ key: String, text: String, language: Language) -> Term {
+        terms[key] ?? Term(text: text, status: term(for: key)?.status ?? .new, language: language)
     }
 
     // MARK: Pictures for words
@@ -153,17 +220,18 @@ public final class Store {
         if data != nil, terms[term.key] == nil { try save(term) } else { termsVersion += 1 }
     }
 
-    /// A word's own translation, or its base form's.
+    /// A word's own translation, or that of another of its forms.
     public func meaning(of term: Term) -> String {
-        if !term.translation.isEmpty || term.parent.isEmpty { return term.translation }
-        return terms[Tokenizer.key(term.parent, language: term.language)]?.translation ?? ""
+        if !term.translation.isEmpty { return term.translation }
+        return relatives(of: term).lazy.compactMap { self.terms[$0]?.translation }.first { !$0.isEmpty } ?? ""
     }
 
-    /// The key whose picture to show: the word's own, or its base form's.
-    public func pictureKey(for term: Term) -> String? {
-        if pictured.contains(term.key) { return term.key }
-        let parent = Tokenizer.key(term.parent, language: term.language)
-        return pictured.contains(parent) ? parent : nil
+    /// The key whose picture to show: the word's own, or that of another of its forms.
+    public func pictureKey(for term: Term) -> String? { ([term.key] + relatives(of: term)).first(where: pictured.contains) }
+
+    private func relatives(of term: Term) -> [String] {
+        let root = root(of: term.key), parent = term.parent.isEmpty ? root : Tokenizer.key(term.parent, language: term.language)
+        return [parent, root] + (families[root] ?? []).sorted()
     }
 
     // MARK: Backups
@@ -198,21 +266,50 @@ public final class Store {
 
     private func save(_ changed: [Term], at now: Date) throws {
         guard !changed.isEmpty else { return }
-        let rows = changed.map { t in var t = t; t.updated = now; return t }
-        try db.transaction { try write(rows) }
-        for t in rows {
-            if terms[t.key] == nil { index(phrase: t.key) }
-            terms[t.key] = t
+        var rows = changed.map { t in
+            var t = t
+            let old = terms[t.key]
+            t.updated = now
+            // Given a base form, a word goes on from what is known of that one.
+            if !t.parent.isEmpty, t.parent != old?.parent, t.status == old?.status ?? t.status, t.status != .ignored {
+                let parent = Tokenizer.key(t.parent, language: t.language)
+                if parent != t.key, let known = newest((families[root(of: parent)] ?? []).filter { $0 != t.key }) { t.status = known.status }
+            }
+            return t
         }
+        rows += settled(without: rows.filter { $0.status == .ignored }.map(\.key), except: Set(rows.map(\.key)), at: now)
+        try db.transaction { try write(rows) }
+        var regroup = false
+        for t in rows {
+            let old = terms[t.key]
+            if old == nil { index(phrase: t.key) }
+            stored[t.key] = nil
+            terms[t.key] = t
+            if old?.parent ?? "" != t.parent { regroup = true } else if old == nil { families[root(of: t.key), default: []].append(t.key) }
+        }
+        if regroup { gather() } else { for root in Set(rows.map { root(of: $0.key) }) { share(root) } }
         termsVersion += 1
     }
 
+    /// When a form is no longer there to share its status, the others keep what they show.
+    private func settled(without keys: [String], except: Set<String>, at now: Date) -> [Term] {
+        guard !stored.isEmpty else { return [] }
+        return Set(keys.map(root)).flatMap { families[$0] ?? [] }.filter { stored[$0] != nil && !except.contains($0) }.map { var t = terms[$0]!; t.updated = now; return t }
+    }
+
     public func delete(terms keys: [String]) throws {
-        try db.transaction { try db.runMany("UPDATE term SET deleted=1, updated=? WHERE key=?", keys.map { [Date.now, $0] }) }
+        let kept = settled(without: keys, except: Set(keys), at: .now)
+        try db.transaction {
+            try write(kept)
+            try db.runMany("UPDATE term SET deleted=1, updated=? WHERE key=?", keys.map { [Date.now, $0] })
+        }
+        for t in kept { terms[t.key] = t; stored[t.key] = nil }
         for key in keys {
+            stored[key] = nil
             terms[key] = nil
             unindex(phrase: key)
         }
+        gather()
         termsVersion += 1
     }
 

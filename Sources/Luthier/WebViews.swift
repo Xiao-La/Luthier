@@ -7,7 +7,11 @@ struct AppleDictionaryView: View {
     let lookup: Lookup, dictionary: AppleDictionary, open: (String) -> Void
     @Environment(\.theme) private var theme
 
-    var body: some View { WebContent(html: page(dictionary), dictionary: dictionary, open: open) }
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        WebContent(html: page(dictionary), dictionary: dictionary, open: open).noting(model.store?.terms[lookup.key]?.translation ?? "") { model.toggle($0, for: lookup) }
+    }
 
     private func page(_ dictionary: AppleDictionary) -> String {
         var body: String
@@ -82,11 +86,12 @@ struct SystemDictionaryView: UIViewControllerRepresentable {
 
 /// A web page, for the online Harry Potter lexicon.
 struct WebPage: View {
-    let url: URL
+    let url: URL, lookup: Lookup
+    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @State private var state = WebContent.Load.loading
     var body: some View {
-        WebContent(url: url, state: $state).opacity(state == .done ? 1 : 0)
+        WebContent(url: url, state: $state).noting(model.store?.terms[lookup.key]?.translation ?? "") { model.toggle($0, for: lookup) }.opacity(state == .done ? 1 : 0)
             .overlay {
                 switch state {
                 case .loading: ProgressView().controlSize(.small)
@@ -104,15 +109,21 @@ struct WebContent {
     var dictionary: AppleDictionary?
     var open: (String) -> Void = { _ in }
     var state: Binding<Load> = .constant(.done)
+    /// The translation written so far, and what puts a meaning into it or takes it out.
+    var noted = "", note: (String) -> Void = { _ in }
 
     init(html: String, dictionary: AppleDictionary, open: @escaping (String) -> Void) { self.html = html; self.dictionary = dictionary; self.open = open }
     init(url: URL, state: Binding<Load>) { self.url = url; self.state = state }
+
+    func noting(_ noted: String, _ note: @escaping (String) -> Void) -> Self { var c = self; c.noted = noted; c.note = note; return c }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     fileprivate func make(_ context: Context) -> WKWebView {
         let c = WKWebViewConfiguration()
         if let dictionary { c.setURLSchemeHandler(DictionaryFiles(root: dictionary.resources), forURLScheme: "dict") }
+        c.userContentController.addUserScript(WKUserScript(source: NotedText.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        c.userContentController.add(WeakHandler(context.coordinator), contentWorld: .defaultClient, name: "note")
         let view = WKWebView(frame: .zero, configuration: c)
         view.navigationDelegate = context.coordinator
         #if os(macOS)
@@ -125,6 +136,8 @@ struct WebContent {
 
     fileprivate func update(_ view: WKWebView, _ context: Context) {
         context.coordinator.open = open
+        context.coordinator.note = note
+        if context.coordinator.noted != noted { context.coordinator.noted = noted; context.coordinator.mark(view) }
         let state = state
         context.coordinator.report = { state.wrappedValue = $0 }
         let content = html ?? url!.absoluteString
@@ -133,7 +146,14 @@ struct WebContent {
         if let html { view.loadHTMLString(html, baseURL: URL(string: "dict:///")) } else { view.load(URLRequest(url: url!)) }
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        var noted = "", note: (String) -> Void = { _ in }
+        func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let text = (message.body as? String).map(NotedText.clean), !text.isEmpty else { return }
+            note(text)
+        }
+        func webView(_ view: WKWebView, didFinish _: WKNavigation!) { mark(view) }
+        func mark(_ view: WKWebView) { view.callAsyncJavaScript("luthierNoted(text)", arguments: ["text": noted], in: nil, in: .defaultClient) }
         var shown = "", open: (String) -> Void = { _ in }, report: (Load) -> Void = { _ in }
         func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) { report(.loading) }
         // Shown as soon as there is something to see; slow pictures and scripts can follow.
@@ -148,6 +168,59 @@ struct WebContent {
             open(word.replacingOccurrences(of: "_", with: " "))
         }
     }
+}
+
+/// The web view keeps its handlers for as long as it lives, and must not keep its owner with them.
+private final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WebContent.Coordinator?
+    init(_ target: WebContent.Coordinator) { self.target = target }
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) { target?.userContentController(c, didReceive: message) }
+}
+
+/// Meanings taken from pages that weren't made for it.
+enum NotedText {
+    static func clean(_ s: String) -> String {
+        String(s.split(whereSeparator: \.isWhitespace).joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ;:,，；。：")).prefix(400))
+    }
+
+    /// Makes each translation in the page a button, as in the built-in dictionary, puts a plus behind explanations in English, and offers to add what is selected.
+    static let script = #"""
+    (() => {
+        const style = document.createElement("style")
+        style.textContent = `.lu-w{cursor:pointer;border-radius:5px;padding:1px 4px;margin:0 -1px;background:rgba(128,110,80,.13);-webkit-box-decoration-break:clone}
+        .lu-w.on,.lu-b.on{background:light-dark(#3f3527,#d9cfbc)!important;color:light-dark(#fbf6ea,#1e1c19)!important}
+        .lu-b{all:unset;cursor:pointer;display:inline-block;width:18px;height:18px;line-height:17px;margin-left:6px;text-align:center;border-radius:9px;font:500 14px/17px -apple-system;background:rgba(128,110,80,.16);-webkit-user-select:none;vertical-align:baseline}
+        #lu-add{all:unset;cursor:pointer;position:fixed;right:14px;bottom:14px;z-index:2147483647;padding:9px 16px;border-radius:99px;font:600 14px -apple-system;background:light-dark(#3f3527,#d9cfbc);color:light-dark(#fbf6ea,#1e1c19);display:none;-webkit-user-select:none}`
+        document.head.append(style)
+        const clean = s => s.replace(/\s+/g, " ").replace(/^[ ;:,，；。：]+|[ ;:,，；。：]+$/g, "").slice(0, 400)
+        const send = t => webkit.messageHandlers.note.postMessage(t)
+        const cjk = /[一-鿿]/
+        let marks = [], noted = ""
+        const show = () => { const lines = noted.split("\n"); for (const m of marks) m.e.classList.toggle("on", lines.includes(m.t) || m.t.length <= 12 && lines.some(l => l.split(", ").includes(m.t))) }
+        const button = (e, t) => { marks.push({e, t}); e.addEventListener("click", v => { v.preventDefault(); v.stopPropagation(); send(t) }) }
+        window.luthierNoted = t => { noted = t; show() }
+        // Translations: Collins, Oxford, Cambridge. Those of whole example sentences stay as they are.
+        for (const e of document.querySelectorAll(".def_cn, .trg > .trans:not(.ty_pinyin), .trans.dtrans-se")) {
+            if (e.closest(".exg, li") || !cjk.test(e.textContent)) continue
+            const text = e.textContent; let part = "", depth = 0; e.textContent = ""
+            const flush = () => { const t = clean(part); if (t) { const s = document.createElement("span"); s.className = "lu-w"; s.textContent = t; e.append(s); button(s, t) } else e.append(part); part = "" }
+            for (const c of text) {
+                if ("(（[〔".includes(c)) depth++; else if (")）]〕".includes(c)) depth--
+                if (depth <= 0 && ";；,，".includes(c)) { flush(); e.append(c + " ") } else part += c
+            }
+            flush()
+        }
+        for (const e of document.querySelectorAll(".df, .def.ddef_d, .dtText")) {
+            const t = clean(e.textContent); if (!t) continue
+            const b = document.createElement("button"); b.className = "lu-b"; b.textContent = "+"; b.title = "Add to Translation"; e.append(b); button(b, t)
+        }
+        const add = document.createElement("button"); add.id = "lu-add"; add.textContent = "Add to Translation"; document.body.append(add)
+        let chosen = ""
+        document.addEventListener("selectionchange", () => { const t = clean(String(getSelection())); if (t) chosen = t; setTimeout(() => add.style.display = clean(String(getSelection())) ? "block" : "none", 150) })
+        for (const kind of ["mousedown", "touchstart"]) add.addEventListener(kind, v => { v.preventDefault(); if (chosen) send(chosen); chosen = ""; getSelection().removeAllRanges(); add.style.display = "none" })
+        show()
+    })()
+    """#
 }
 
 #if os(macOS)
