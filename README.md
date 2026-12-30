@@ -1,9 +1,14 @@
 # Luthier
 
-A native app for Mac, iPad and iPhone, for reading books in the language you are learning. Click or tap a word to look it up, note how well you know it, and watch the highlights thin out as you read on.
+Read books in the language you are learning, on Mac, iPad and iPhone. Tap a word to see what it means, note how well you know it, and watch the highlights thin out as you read on. Free, no account, works offline.
 
-![A page with a word looked up](docs/paper.jpg)
-![The same book at night](docs/night.jpg)
+**[Download](https://github.com/Xiao-La/Luthier/releases/latest)** · [How to install](#install) · macOS 15, iOS 18 or iPadOS 18 and later
+
+![A page of Alice in Wonderland with a word looked up](docs/paper.jpg)
+
+| At night | The words of a book, most frequent first |
+|---|---|
+| ![The same page in the Night theme](docs/night.jpg) | ![A list of words with how often each occurs](docs/words.jpg) |
 
 ## What it does
 
@@ -69,3 +74,7 @@ Looking something up online sends that word to the service whose tab is open: Wi
 - [Wiktionary](https://en.wiktionary.org) entries are under CC BY-SA.
 - [Lute](https://github.com/LuteOrg/lute-v3) gave the way of learning by reading and many ideas. Luthier shares no code with it.
 - *Alice's Adventures in Wonderland*, the sample book, is in the public domain.
+
+## License
+
+The code is under the [MIT License](LICENSE). The dictionaries keep their own licences: the built-in `Resources/dictionary.db` is under CC BY-SA 4.0, and `Resources/Notices.txt` lists the rest.

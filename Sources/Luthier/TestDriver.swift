@@ -1,5 +1,6 @@
 #if DRIVER && os(macOS)
 import AppKit
+import LuthierCore
 import WebKit
 
 /// Test builds only: carries out "click x y", "drag x y x y" and "key text" lines written to a file,
@@ -37,6 +38,10 @@ import WebKit
                                                  context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!, atStart: false)
             }
         case "open": model?.reading = n.first.flatMap { i in model?.store?.books.sorted { $0.title < $1.title }.dropFirst(max(0, Int(i) - 1)).first?.id }
+        case "level": if let l = model?.store?.languages.first { model?.setLevel(n[0], for: l); model?.settingUp = nil }
+        case "mark":
+            // mark <key> <status> <translation…>
+            model?.perform { var t = $0.draft(words[1], text: Language.word(ofKey: words[1]), language: Language(ofKey: words[1])); t.status = Status(rawValue: Int(words[2])!)!; t.translation = words.dropFirst(3).joined(separator: " "); try $0.save(t) }
         case "words": model?.reading = nil; model?.wordsOf = model?.store?.books.sorted { $0.title < $1.title }.dropFirst(Int(n.first ?? 1) - 1).first?.id; model?.section = .words
         case "add": model?.add([URL(fileURLWithPath: words[1])])
         case "fetch": if let l = model?.settingUp ?? model?.language, let p = Dictionaries.shared.pack(for: l) { Dictionaries.shared.fetch(p); model?.setLevel(n.first ?? 1.7, for: l); model?.settingUp = nil }
@@ -71,6 +76,7 @@ import WebKit
 
 #if DRIVER && !os(macOS)
 import UIKit
+import LuthierCore
 
 /// The same for the touch interface when it runs as a Mac app: sets the window to a device's size and acts on the page.
 @MainActor enum TestDriver {
@@ -108,6 +114,10 @@ import UIKit
             guard let view = top?.presentingViewController == nil ? window : top?.view else { return }
             let image = UIGraphicsImageRenderer(bounds: view.bounds).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
             try? image.pngData()?.write(to: URL(fileURLWithPath: words[1]))
+        case "level": if let l = model?.store?.languages.first { model?.setLevel(n[0], for: l); model?.settingUp = nil }
+        case "mark":
+            // mark <key> <status> <translation…>
+            model?.perform { var t = $0.draft(words[1], text: Language.word(ofKey: words[1]), language: Language(ofKey: words[1])); t.status = Status(rawValue: Int(words[2])!)!; t.translation = words.dropFirst(3).joined(separator: " "); try $0.save(t) }
         case "words": model?.reading = nil; model?.wordsOf = model?.store?.books.sorted { $0.title < $1.title }.dropFirst(Int(n.first ?? 1) - 1).first?.id; model?.section = .words
         case "add": model?.add([URL(fileURLWithPath: words[1])])
         case "sample": model?.addSample()
