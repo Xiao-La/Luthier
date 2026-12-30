@@ -1,0 +1,41 @@
+{
+  "name": "Luthier",
+  "subtitle": "A book reader for learning a language",
+  "website": "https://joyslog.top/luthier/en/",
+  "tintColor": "#756A56",
+  "apps": [
+    {
+      "name": "Luthier",
+      "bundleIdentifier": "app.luthier.reader",
+      "developerName": "Xiao-La",
+      "subtitle": "Learn a language by reading books",
+      "localizedDescription": "Open a book in the language you are learning and tap a word you don't know to see what it means, right on the page. Mark how well you know it, and it shows in that color the next time you meet it.\n\nFree and open source, with no account. English comes with an offline dictionary, and dictionaries for other languages can be downloaded in the app.",
+      "iconURL": "https://raw.githubusercontent.com/Xiao-La/Luthier/main/iOS/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#756A56",
+      "category": "other",
+      "screenshots": [
+        {
+          "imageURL": "https://raw.githubusercontent.com/Xiao-La/Luthier/main/docs/phone.jpg",
+          "width": 788,
+          "height": 1444
+        }
+      ],
+      "versions": [
+        {
+          "version": "0.4.1",
+          "buildVersion": "7",
+          "date": "2026-12-31",
+          "localizedDescription": "Shows the interface in Chinese, Japanese, Korean, German, French and Spanish, and fixes a crash when pasting text.",
+          "downloadURL": "https://github.com/Xiao-La/Luthier/releases/download/v0.4.1/Luthier-0.4.1.ipa",
+          "size": 21162662,
+          "minOSVersion": "18.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

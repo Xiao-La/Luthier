@@ -1,5 +1,7 @@
 # Luthier
 
+English · [中文](README.zh.md)
+
 An offline, open-source book reader for Mac, iPad, and iPhone, built for learning a language through reading. Tap words to look them up in place, track familiarity across books, and sync via iCloud Drive—no account, no server, no subscription.
 
 **[Download](https://github.com/Xiao-La/Luthier/releases/latest)** · [Install](#install) · [Build](#build) · macOS 15 / iOS 18 / iPadOS 18+
