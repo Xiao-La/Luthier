@@ -10,7 +10,8 @@ A native app for Mac, iPad and iPhone, for reading books in the language you are
 - **Reads EPUB and text files**, or text you paste. Pages turn; type size, line spacing and margins follow the size of the window, and wide windows get two columns.
 - **Four themes**: Paper, White, Night and Black. They can follow the system's light and dark appearance.
 - **Works for many languages.** The language of a book is recognised when you add it. Each language has its own words, dictionaries and voice. Chinese, Japanese and Thai are split into words, Arabic and Hebrew run from right to left, and pinyin, kana or a transcription is shown where it helps.
-- **Dictionaries without setup.** English comes with an offline dictionary (explained in Chinese and English); other languages use Wiktionary. Anything installed in Apple's Dictionary app shows up by itself, and you can add websites or `.dictionary` files.
+- **Dictionaries without setup.** English comes with an offline dictionary, explained in Chinese and English, with example sentences. For English, German, Spanish, French, Italian, Japanese, Korean, Dutch, Portuguese, Russian and Chinese, one in your own language is a free download of a few megabytes, where it exists; everything else can be looked up in Wiktionary. Anything installed in Apple's Dictionary app shows up by itself, and you can add websites or `.dictionary` files.
+- **Starts at your level.** Say roughly how much of the language you know, and easy words are marked as known from the start.
 - **Pictures for words.** Search the web for a picture and attach it to the word; it appears when you point at the word later.
 - **Bookmarks, highlights, search, contents, read aloud, sentence translation**, reading time and streaks.
 - **Sync between Mac, iPad and iPhone**: books, your place in them, words, pictures and highlights, through a folder in iCloud Drive or another shared folder. Turn it on in Settings, Library.
@@ -50,7 +51,7 @@ For the Mac, Apple's command line tools are enough; Xcode isn't needed. `Scripts
 - `Sources/LuthierCore`: library, words, languages, import, dictionaries. No interface code.
 - `Sources/Luthier`: the interface, in SwiftUI, for all devices. The page itself (`PageCanvas.swift`) has an AppKit and a UIKit version.
 - `iOS`: the Xcode project, icon and settings for iPhone and iPad.
-- `Scripts/dictionary.py`: makes `Resources/dictionary.db` from ECDICT.
+- `Scripts/dictionary.py`: makes `Resources/dictionary.db` from open-learner-dict and ECDICT.
 
 ## Your data
 
@@ -58,11 +59,12 @@ Everything is in `~/Library/Application Support/Luthier/library.db`, with a copy
 
 With sync on, each device writes its own file to the folder you chose and reads those of the others, and books and pictures are kept there too. If the same thing was changed on two devices, the later change counts. Themes, dictionaries and other settings are not synced.
 
-Looking something up online sends that word to the service whose tab is open: Wiktionary, Youdao, Bing Images (Openverse if Bing gives nothing) or a website you added. Youdao also receives sentences you translate with it; otherwise macOS translates them on the Mac. Bing Images and Youdao have no official interface for this, so they may stop working.
+Looking something up online sends that word to the service whose tab is open: Wiktionary, Youdao, Bing Images (Openverse if Bing gives nothing) or a website you added. Dictionaries are downloaded from GitHub. Youdao also receives sentences you translate with it; otherwise macOS translates them on the Mac. Bing Images and Youdao have no official interface for this, so they may stop working.
 
 ## Credits
 
-- [ECDICT](https://github.com/skywind3000/ECDICT) (MIT) is the built-in dictionary. See `Resources/Notices.txt`.
+- [open-learner-dict](https://github.com/greypapl/open-learner-dict) (CC BY-SA 4.0) and [ECDICT](https://github.com/skywind3000/ECDICT) (MIT) make up the built-in dictionary. See `Resources/Notices.txt`.
+- [Lucerna Lexicon](https://github.com/LucernaRead/lexicon) (from Wiktionary and others, CC BY-SA 4.0 and other free licences) provides the dictionaries to download.
 - [Wiktionary](https://en.wiktionary.org) entries are under CC BY-SA.
 - [Lute](https://github.com/LuteOrg/lute-v3) gave the way of learning by reading and many ideas. Luthier shares no code with it.
 - *Alice's Adventures in Wonderland*, the sample book, is in the public domain.

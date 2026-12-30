@@ -1,6 +1,12 @@
 Luthier contains work by others.
 
-ECDICT, the source of the built-in dictionary (https://github.com/skywind3000/ECDICT)
+open-learner-dict 1.2.0, the main source of the built-in dictionary (https://github.com/greypapl/open-learner-dict)
+Licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Shortened and joined with ECDICT; the resulting dictionary.db is available under the same licence.
+
+Lucerna Lexicon v2026.12.07, the source of the dictionaries that can be downloaded in the app (https://github.com/LucernaRead/lexicon)
+Compiled from Wiktionary (by its contributors, CC BY-SA 4.0) and other free dictionaries. The sources and licences of each dictionary are listed in the LICENSES.txt file beside it at https://github.com/LucernaRead/lexicon/releases/tag/v2026.12.07. Luthier shortens and rearranges the entries on your device.
+
+ECDICT, the second source of the built-in dictionary (https://github.com/skywind3000/ECDICT)
 
 MIT License
 

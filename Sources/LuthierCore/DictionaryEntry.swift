@@ -9,17 +9,21 @@ public struct EntryLayout: Equatable, Sendable {
         public var field: String, text: String, example: String
         /// From an old dictionary, whose explanations of small words are long and of little use.
         public var isDated: Bool { text.first?.isUppercase == true }
+        /// From a second source, beside explanations of the same word that are shorter and clearer.
+        public var isExtra = false
         public init(field: String = "", text: String, example: String = "") { self.field = field; self.text = text; self.example = example }
     }
     public struct Row: Hashable, Sendable {
         /// "vt." or "vi." where the dictionary tells them apart.
         public var label: String, words: [String]
+        /// What the words mean here, and a sentence, where each meaning is explained on its own.
+        public var note = "", example = "", exampleTranslation = ""
     }
     public struct Group: Equatable, Sendable, Identifiable {
         /// "noun"
         public var part: String
         public var short: String { ["proper noun": "name", "determiner": "det.", "participle": "part.", "particle": "part.", "phrase": "phr.", "idiom": "phr.", "proverb": "prov.", "suffix": "suf.", "contraction": "contr.",
-                                    "noun": "n.", "verb": "v.", "adjective": "adj.", "adverb": "adv.", "preposition": "prep.", "conjunction": "conj.", "pronoun": "pron.", "interjection": "int.", "number": "num.", "article": "art.", "abbreviation": "abbr.", "prefix": "pref."][part] ?? (part.count > 6 ? part.prefix(4) + "." : part) }
+                                    "auxiliary": "aux.", "noun": "n.", "verb": "v.", "adjective": "adj.", "adverb": "adv.", "preposition": "prep.", "conjunction": "conj.", "pronoun": "pron.", "interjection": "int.", "number": "num.", "article": "art.", "abbreviation": "abbr.", "prefix": "pref."][part] ?? (part.count > 6 ? part.prefix(4) + "." : part) }
         public var chinese: [Row] = [], english: [Meaning] = []
         public var id: String { part }
     }
@@ -30,6 +34,41 @@ public struct EntryLayout: Equatable, Sendable {
     public var groups: [Group] = []
     /// Meanings in special fields, such as computing.
     public var fields: [Field] = []
+    /// Further translations from a second source, which doesn't say what sets them apart.
+    public var also: [String] = []
+
+    /// Meanings one by one, a line each: part of speech, translations apart by "|", explanation, example and its translation, with tabs between.
+    /// `explains` is whether the explanations are in English, and so of use to those who chose to read them.
+    public init(senses: String, explains: Bool, chinese: [String] = [], english: [String] = []) {
+        let rest = EntryLayout(chinese: chinese, english: english)
+        guard !senses.isEmpty else { self = rest; return }
+        self.init(chinese: [], english: [])
+        for line in senses.split(separator: "\n") {
+            let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) + ["", "", "", ""]
+            // "n. f." is a noun, and feminine.
+            let label = f[0], part = label.prefix { $0 != " " }
+            let g = group(Self.part(String(part)))
+            groups[g].chinese.append(Row(label: part.count == label.count ? "" : label, words: f[1].split(separator: "|").map(String.init), note: f[2], example: f[3], exampleTranslation: f[4]))
+            if explains, !f[2].isEmpty { groups[g].english.append(Meaning(text: f[2], example: f[3])) }
+        }
+        forms = rest.forms; fields = rest.fields
+        let shown = Set(groups.flatMap(\.chinese).flatMap(\.words))
+        for w in rest.groups.flatMap(\.chinese).flatMap(\.words) where !shown.contains(w) && !also.contains(w) { also.append(w) }
+        for r in rest.groups { let g = group(r.part); groups[g].english += r.english.map { var m = $0; m.isExtra = true; return m } }
+        groups.removeAll { $0.chinese.isEmpty && $0.english.isEmpty }
+    }
+
+    /// For those who read Traditional Chinese.
+    public var traditional: EntryLayout {
+        func t(_ s: String) -> String { s.applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? s }
+        var l = self
+        l.also = also.map(t)
+        for g in l.groups.indices { l.groups[g].chinese = l.groups[g].chinese.map { r in var r = r; r.words = r.words.map(t); r.exampleTranslation = t(r.exampleTranslation); return r } }
+        return l
+    }
+
+    /// Whether meanings are explained one by one.
+    public var isExplained: Bool { groups.contains { $0.chinese.contains { !$0.note.isEmpty } } }
 
     public init(chinese: [String], english: [String]) {
         for line in chinese {
@@ -94,8 +133,8 @@ public struct EntryLayout: Equatable, Sendable {
     }
 
     static func part(_ label: String) -> String {
-        ["n.": "noun", "pl.": "noun", "v.": "verb", "vt.": "verb", "vi.": "verb", "vbl.": "verb", "aux.": "verb", "a.": "adjective", "adj.": "adjective", "s.": "adjective", "adv.": "adverb", "ad.": "adverb", "r.": "adverb",
-         "prep.": "preposition", "conj.": "conjunction", "pron.": "pronoun", "interj.": "interjection", "int.": "interjection", "num.": "number", "art.": "article", "abbr.": "abbreviation", "pref.": "prefix"][label] ?? ""
+        ["n.": "noun", "pl.": "noun", "v.": "verb", "vt.": "verb", "vi.": "verb", "vbl.": "verb", "aux.": "auxiliary", "a.": "adjective", "adj.": "adjective", "s.": "adjective", "adv.": "adverb", "ad.": "adverb", "r.": "adverb",
+         "prep.": "preposition", "conj.": "conjunction", "pron.": "pronoun", "interj.": "interjection", "int.": "interjection", "num.": "number", "art.": "article", "abbr.": "abbreviation", "pref.": "prefix", "det.": "determiner", "part.": "particle", "phr.": "phrase"][label] ?? ""
     }
 
     private static func kind(_ s: String) -> String {

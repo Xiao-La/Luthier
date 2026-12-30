@@ -355,11 +355,11 @@ private func split(_ s: String, _ tag: String) -> [String] { Tokenizer.tokens(in
 
 @Test func pictureWords() throws {
     let d = try BuiltInDictionary(URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../Resources/dictionary.db"))
-    #expect(d.pictureSearches(for: "peeped", as: "verb").first == .init(label: "look furtively", words: ["person peeping", "peep look furtively"]))
-    #expect(d.pictureSearches(for: "furious", as: "adjective").first?.words == ["furious marked by extreme and violent energy"])
-    #expect(d.pictureSearches(for: "bludgeon", as: "noun").first?.words == ["bludgeon", "bludgeon club used as a weapon"])
+    #expect(d.pictureSearches(for: "peeped", as: "verb").first == .init(label: "look quickly and secretly", words: ["person peeping", "peep look quickly and secretly"]))
+    #expect(d.pictureSearches(for: "furious", as: "adjective").first?.words == ["furious extremely angry"])
+    #expect(d.pictureSearches(for: "bludgeon", as: "noun").first?.words == ["bludgeon", "bludgeon thick heavy stick used as a weapon"])
     let trunk = d.pictureSearches(for: "trunk", as: "noun")
-    #expect(trunk.prefix(2).map(\.label) == ["main stem of a tree", "luggage consisting of a large strong case"] && trunk[1].words.count == 1)
+    #expect(trunk.prefix(2).map(\.label) == ["thick main stem of a tree", "space at the back of a car"] && trunk[1].words.count == 1)
     #expect(d.pictureSearches(for: "zzqxv", as: nil).isEmpty)
     // One of each in turn, and nothing twice.
     func r(_ n: String) -> Pictures.Result { let u = URL(string: "https://a.b/" + n)!; return .init(thumbnail: u, full: u, title: n) }

@@ -94,3 +94,43 @@ import Testing
         }
     }
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["PACKS"] != nil), arguments: ["en-fr", "de-en", "fr-zh-Hans", "ja-zh-Hans"]) func realPacks(_ id: String) throws {
+    let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["PACKS"]!), pack = try #require(DictionaryPack.all.first { $0.id == id })
+    let clock = ContinuousClock(), start = clock.now, db = dir.appending(path: id + ".db")
+    try pack.convert(dir.appending(path: "lexicon-\(id).jsonl.gz"), to: db)
+    let size = try FileManager.default.attributesOfItem(atPath: db.path)[.size] as! Int
+    var out = "== \(id) \(clock.now - start) \(size >> 20) MB\n"
+    let d = try PackDictionary(db, pack: pack)
+    let words = ["en-fr": ["trunk", "whispered", "go", "wand"], "de-en": ["Hexen", "Weg", "weg", "ging", "Schrank"], "fr-zh-Hans": ["chevaux", "murmurait", "asseoir", "vieille", "aller"], "ja-zh-Hans": ["食べ", "食べる", "魔法", "箒", "静か"]][id]!
+    for w in words { out += "# \(w): " + d.lookup(w).map { e in "\(e.word) /\(e.phonetic)/ " + e.layout.groups.flatMap { g in g.chinese.map { "[\($0.label.isEmpty ? g.short : $0.label)] \($0.words.joined(separator: ", ")) (\($0.note))" } }.prefix(9).joined(separator: " ") }.joined(separator: " ## ") + "\n" }
+    print(out)
+}
+
+@Test func packsAreMadeFromTheirSource() throws {
+    let lines = [
+        #"{"headword":"cheval","entries":[{"pos":"NOUN","gender":"m","pronunciation":{"ipa":["ʃə.val"]},"difficulty":{"score":1.2},"senses":[{"translations":["horse","to horse"],"definition":"","source":"wiktionary"},{"translations":["steed"],"source":"wn-wolf"}]}],"forms":["chevaux"]}"#,
+        #"{"headword":"ne","entries":[{"pos":"ADV","difficulty":{"score":0.4},"senses":[{"translations":["not"],"source":"wiktionary"}]}],"forms":[]}"#,
+    ]
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let text = Data(lines.joined(separator: "\n").utf8), packed = try (text as NSData).compressed(using: .zlib) as Data
+    let gz = Data([0x1F, 0x8B, 8, 0, 0, 0, 0, 0, 0, 3]) + packed + Data(count: 8), db = dir.appending(path: "fr-en.db")
+    try DictionaryPack.convert(gz, to: db)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["fr-en.db"])
+    let pack = try #require(DictionaryPack.explaining(Language("fr"), in: .english)), d = try PackDictionary(db, pack: pack)
+    let horse = try #require(d.lookup("Chevaux").first)
+    #expect(horse.word == "cheval" && horse.isBase && horse.phonetic == "ʃə.val" && horse.layout.groups.first?.chinese.map(\.words) == [["horse"]] && horse.layout.groups.first?.chinese.first?.label == "n. m.")
+    #expect(d.lookup("n’").map(\.word) == ["ne"] && d.lookup("maison").isEmpty)
+    #expect(d.forms(among: ["fr|chevaux", "fr|cheval", "fr|x"]) == ["fr|chevaux": "fr|cheval"])
+    #expect(d.known(among: ["fr|chevaux", "fr|n'", "fr|x"], upTo: 1) == ["fr|n'"])
+    // A file that isn't the one expected is refused, and leaves nothing behind.
+    let bad = dir.appending(path: "bad.gz"); try gz.write(to: bad)
+    #expect(throws: DictionaryPack.Broken.self) { try pack.convert(bad, to: dir.appending(path: "bad.db")) }
+    #expect(DictionaryPack.explaining(.english, in: Language("zh-Hans")) == nil && DictionaryPack.explaining(Language("ja"), in: Language("zh-Hant"))?.id == "ja-zh-Hant" && DictionaryPack.explaining(Language("sv"), in: .english) == nil)
+}
+
+@Test func japaneseEndingsLeadToTheWord() {
+    #expect(PackDictionary.japaneseBases("読ん").contains("読む") && PackDictionary.japaneseBases("食べ").contains("食べる") && PackDictionary.japaneseBases("行っ").contains("行う") && PackDictionary.japaneseBases("泣い").contains("泣く") && PackDictionary.japaneseBases("高かっ").first == "高い" && PackDictionary.japaneseBases("聞こえ").contains("聞こえる"))
+}

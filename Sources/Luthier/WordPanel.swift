@@ -68,7 +68,7 @@ struct WordPanel: View {
             } else {
                 HStack(spacing: 0) {
                     // Scrolls when the keyboard leaves little room.
-                    ScrollView { TermForm(lookup: lookup).id(lookup.key).frame(minHeight: size.height - 44) }.scrollBounceBehavior(.basedOnSize).frame(width: 250)
+                    ScrollView { TermForm(lookup: lookup).id(lookup.key).frame(minHeight: size.height - 44, alignment: .top) }.scrollBounceBehavior(.basedOnSize).frame(width: 250)
                     theme.line.frame(width: 1)
                     dictionary.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -79,7 +79,8 @@ struct WordPanel: View {
         .background { theme.surface.contentShape(.rect).onTapGesture {} }.clipShape(.rect(cornerRadius: 14))
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.line, lineWidth: 0.5) }
         .shadow(color: .black.opacity(theme.dark ? 0.5 : 0.2), radius: 20, y: 8)
-        .offset(x: position.x, y: position.y)
+        // Laid out where it stands: a list that is only drawn elsewhere keeps clear of the bar at the top of the window.
+        .padding(.leading, max(0, position.x)).padding(.top, max(0, position.y))
         .onChange(of: lookup.range) { moved = .zero; copied = false }
     }
 
@@ -133,6 +134,7 @@ struct WordPanel: View {
                     }.id(lookup.key)
                     #endif
                 case .builtIn: BuiltInView(lookup: lookup, open: open).id(lookup.key)
+                case .pack: if let p = dictionaries.pack(for: lookup.language) { PackView(lookup: lookup, pack: p, open: open).id(p.id + lookup.key) }
                 case .wiktionary: WiktionaryView(lookup: lookup, open: open).id(lookup.key)
                 case .youdao: YoudaoView(lookup: lookup, open: open).id(lookup.key)
                 case .web: if let url = current.flatMap(dictionaries.webDictionary)?.url(for: lookup) { WebPage(url: url, lookup: lookup).id(current?.id) }
@@ -460,6 +462,55 @@ private struct WiktionaryView: View {
     }
 }
 
+/// A dictionary fetched for the language of the book, or the offer to fetch it.
+private struct PackView: View {
+    let lookup: Lookup, pack: DictionaryPack, open: (String) -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        DictionaryPage {
+            if let d = Dictionaries.shared.packs[pack.id] {
+                let entries = d.lookup(lookup.query, base: base)
+                if entries.isEmpty {
+                    DictionaryNote(text: "There is no entry for “\(lookup.text)”. Try the other dictionaries.")
+                    Parts(lookup: lookup, open: open)
+                }
+                ForEach(entries) { e in
+                    if e.id != entries.first?.id { theme.line.frame(height: 1) }
+                    EntryView(word: e.word, sounds: e.phonetic.isEmpty ? [] : [.init(label: "", phonetic: e.phonetic, play: nil)], layout: e.layout, lookup: lookup, open: open, own: true)
+                }
+            } else { PackOffer(pack: pack) }
+        }
+    }
+
+    private var base: String? {
+        lookup.language == .english ? BuiltInDictionary.shared?.base(of: lookup.key) : lookup.language.baseForm(of: lookup.text, in: lookup.sentence)
+    }
+}
+
+/// What there is to download, how far it is, or why it failed.
+struct PackOffer: View {
+    let pack: DictionaryPack
+    @Environment(\.theme) private var theme
+    private var dictionaries: Dictionaries { .shared }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("\(pack.name) dictionary").font(.custom("Georgia", size: 18))
+            if let part = dictionaries.fetching[pack.id] {
+                ProgressView(value: part).tint(theme.accent).frame(maxWidth: 260)
+                HStack(spacing: 14) {
+                    Text(part < 1 ? "Downloading…" : "Getting it ready…").foregroundStyle(theme.muted)
+                    if part < 1 { Button("Cancel") { dictionaries.cancel(pack) }.buttonStyle(.plain).underline().foregroundStyle(theme.muted) }
+                }
+            } else {
+                Text(dictionaries.problems[pack.id] ?? "Free to download, \(pack.megabytes). After that it works offline.").foregroundStyle(dictionaries.problems[pack.id] == nil ? theme.muted : theme.danger).fixedSize(horizontal: false, vertical: true)
+                Button(dictionaries.problems[pack.id] == nil ? "Download" : "Try Again") { dictionaries.fetch(pack) }.buttonStyle(PillButton(prominent: true))
+                Text("Another language can be chosen in Settings, under Dictionaries.").font(.system(size: 12.5)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 /// The dictionary that comes with Luthier.
 private struct BuiltInView: View {
     let lookup: Lookup, open: (String) -> Void
@@ -474,7 +525,7 @@ private struct BuiltInView: View {
             }
             ForEach(entries) { e in
                 if e.id != entries.first?.id { theme.line.frame(height: 1) }
-                EntryView(word: e.word, sounds: e.phonetic.isEmpty ? [] : [.init(label: "", phonetic: e.phonetic, play: nil)], rank: e.rank, forms: e.forms, layout: e.layout, lookup: lookup, open: open)
+                EntryView(word: e.word, sounds: e.phonetic.isEmpty ? [] : [.init(label: "", phonetic: e.phonetic, play: nil)], rank: e.rank, forms: e.forms, layout: Dictionaries.reader(of: .english).tag == "zh-Hant" ? e.layout.traditional : e.layout, lookup: lookup, open: open)
             }
         }
     }
@@ -487,7 +538,10 @@ private struct BuiltInView: View {
     var sounds: [Sound] = [], rank: Int?, forms: [String] = []
     let layout: EntryLayout, lookup: Lookup, open: (String) -> Void
     @Environment(\.theme) private var theme
-    @AppStorage("explainIn") private var language = Dictionaries.readsChinese ? "both" : "en"
+    /// A dictionary that explains in the reader's language only.
+    var own = false
+    @AppStorage("explainIn") private var chosen = "both"
+    private var language: String { own ? "both" : Dictionaries.readsChinese ? chosen : "en" }
     @State private var all = false
     /// The sound of the form itself: "fell" isn't said as "fall".
     /// Left out where the form has an entry of its own to show it.
@@ -507,27 +561,36 @@ private struct BuiltInView: View {
     }
 
     var body: some View {
-        let translated = layout.groups.filter { !$0.chinese.isEmpty }, explained = explained
+        let translated = layout.groups.filter { !$0.chinese.isEmpty }, oneByOne = layout.isExplained
         // Someone who chose one language still sees the other when that is all there is.
-        let chinese = !translated.isEmpty && (language != "en" || explained.isEmpty), english = !explained.isEmpty && (language != "zh" || translated.isEmpty)
-        let most = chinese ? 2 : 4, more = english ? explained.reduce(0) { $0 + max(0, $1.english.count - most) } : 0
+        let chinese = !translated.isEmpty && (language != "en" || !translated.isEmpty && self.explained.isEmpty)
+        // Explanations that stand with the translations needn't come again.
+        let explained = !(chinese && oneByOne) ? self.explained : self.explained.compactMap { g in var g = g; g.english.removeAll { !$0.isExtra }; return g.english.isEmpty ? nil : g }
+        let english = !explained.isEmpty && (language != "zh" || translated.isEmpty)
+        let most = chinese ? oneByOne ? 0 : 2 : 4, examples = chinese && translated.contains { $0.chinese.contains { !$0.example.isEmpty } }, more = english ? explained.reduce(0) { $0 + max(0, $1.english.count - most) } : 0
         VStack(alignment: .leading, spacing: 12) {
             heading
             if chinese {
                 VStack(alignment: .leading, spacing: 7) {
-                    ForEach(translated) { g in ForEach(Array(g.chinese.enumerated()), id: \.element) { n, row in Choices(label: row.label.isEmpty ? g.short : row.label, words: row.words, lookup: lookup).accessibilityLabel(g.part) } }
+                    ForEach(translated) { g in
+                        ForEach(Array(g.chinese.enumerated()), id: \.element) { n, row in
+                            let label = row.label.isEmpty ? g.short : row.label
+                            Choices(label: n > 0 && g.chinese[n - 1].label == row.label ? "" : label, words: row.words, row: language == "zh" ? nil : row, examples: all, lookup: lookup).accessibilityLabel(g.part)
+                        }
+                    }
+                    if !layout.also.isEmpty { Choices(label: "also", words: layout.also, lookup: lookup, quiet: true).padding(.top, 2) }
                     ForEach(layout.fields, id: \.self) { Choices(label: Self.names[$0.name] ?? $0.name, words: $0.words, lookup: lookup, wide: true) }
                 }
             }
             if english {
                 VStack(alignment: .leading, spacing: 9) {
-                    if chinese { Text("In English").font(.system(size: 12, weight: .medium)).foregroundStyle(theme.muted).padding(.top, 4) }
+                    if chinese, all || most > 0 { Text("In English").font(.system(size: 12, weight: .medium)).foregroundStyle(theme.muted).padding(.top, 4) }
                     ForEach(explained) { g in
                         ForEach(Array((all ? g.english : Array(g.english.prefix(most))).enumerated()), id: \.element) { n, m in MeaningRow(label: n == 0 ? g.short : "", meaning: m, whole: all, lookup: lookup) }
                     }
                 }
-                if more > 0 { Button(all ? "Show Less" : "Show \(more) More") { all.toggle() }.buttonStyle(PillButton(small: true)) }
             }
+            if more > 0 || examples { Button(all ? "Show Less" : examples ? more > 0 ? "Examples and More" : "Examples" : most == 0 ? "More in English" : "Show \(more) More") { all.toggle() }.buttonStyle(PillButton(small: true)) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -566,16 +629,32 @@ private struct PartLabel: View {
 
 /// Short translations next to each other. A click notes just that one, another takes it back.
 private struct Choices: View {
-    let label: String, words: [String], lookup: Lookup
+    let label: String, words: [String]
+    /// The meaning they stand for, if it is explained.
+    var row: EntryLayout.Row?, examples = false
+    let lookup: Lookup
     /// For labels longer than a part of speech.
     var wide = false
+    var quiet = false
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     var body: some View {
         let noted = model.store?.terms[lookup.key]?.translation ?? ""
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             if wide { Text(label).font(.custom("Georgia", size: 12.5).italic()).foregroundStyle(theme.muted).padding(.trailing, 6) } else { PartLabel(text: label) }
-            Flow(spacing: 5) { ForEach(words, id: \.self) { w in Choice(word: w, on: Meanings.contains(w, in: noted), quiet: wide) { model.toggle(w, for: lookup) } } }
+            VStack(alignment: .leading, spacing: 3) {
+                if !words.isEmpty { Flow(spacing: 5) { ForEach(words, id: \.self) { w in Choice(word: w, on: Meanings.contains(w, in: noted), quiet: wide || quiet) { model.toggle(w, for: lookup) } } } }
+                if let row, !row.note.isEmpty {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(row.note).font(.system(size: 13.5)).foregroundStyle(theme.ink.opacity(0.72)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        if words.isEmpty { NoteButton(text: row.note, lookup: lookup) }
+                    }.padding(.leading, 6)
+                }
+                if let row, examples, !row.example.isEmpty {
+                    VStack(alignment: .leading, spacing: 1) { Text(row.example).font(.custom("Georgia", size: 13.5).italic()); if !row.exampleTranslation.isEmpty { Text(row.exampleTranslation).font(.system(size: 13)) } }
+                        .foregroundStyle(theme.muted).textSelection(.enabled).padding(.leading, 6).padding(.bottom, 3)
+                }
+            }
         }
     }
 }
@@ -692,7 +771,7 @@ private struct PassageTranslation: View {
             }.padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
         }
         .task {
-            guard translator == "youdao", language == .english else { return useApple() }
+            guard translator == "youdao", language == .english, Dictionaries.readsChinese else { return useApple() }
             do { result = try await Youdao.translate(sentence); if result == nil { note = "Youdao returned no translation." } }
             catch { if !Task.isCancelled { note = "Can’t reach Youdao. Check the internet connection." } }
         }
@@ -705,8 +784,8 @@ private struct PassageTranslation: View {
 
     private func useApple() {
         note = nil
-        let mine = Locale.preferredLanguages.first { Language.normalized($0)?.code != language.code }.map { Locale.Language(identifier: $0) }
-        guard let mine else { note = "Add your language in System Settings to translate into it."; return }
-        apple = .init(source: Locale.Language(identifier: language.code == "lzh" ? "zh-Hant" : language.tag), target: mine)
+        let mine = Dictionaries.reader(of: language)
+        guard mine.code != language.code else { note = "Choose your language in Settings, under Dictionaries, to translate into it."; return }
+        apple = .init(source: Locale.Language(identifier: language.code == "lzh" ? "zh-Hant" : language.tag), target: Locale.Language(identifier: mine.tag))
     }
 }

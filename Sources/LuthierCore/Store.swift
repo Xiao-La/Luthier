@@ -250,14 +250,21 @@ public final class Store {
 
     /// Marks words as known unless something is already noted about them. Returns how many were new.
     @discardableResult
-    public func addKnown(_ words: some Sequence<String>) throws -> Int {
-        let new = Set(words.map { Tokenizer.key($0) }).subtracting(terms.keys)
+    public func addKnown(_ words: some Sequence<String>, language: Language = .english) throws -> Int {
+        let texts = Dictionary(words.map { (Tokenizer.key($0, language: language), $0) }, uniquingKeysWith: { a, _ in a }), new = Set(texts.keys).subtracting(terms.keys)
         // A guess at what someone knows. Dated long ago, it never replaces what they noted themselves on another device.
         var removed = Set<String>()
         try db.run("SELECT key FROM term WHERE deleted=1") { removed.insert($0.string(0)) }
-        try save(new.filter(removed.contains).map { Term(text: $0, status: .known) })
-        try save(new.subtracting(removed).map { Term(text: $0, status: .known) }, at: Date(timeIntervalSince1970: 1))
+        try save(new.filter(removed.contains).map { Term(text: texts[$0]!, status: .known, language: language) })
+        try save(new.subtracting(removed).map { Term(text: texts[$0]!, status: .known, language: language) }, at: Date(timeIntervalSince1970: 1))
         return new.count
+    }
+
+    /// The words of all books in a language, by key, without names.
+    public func words(in language: Language) -> [String] {
+        var out: [String] = []
+        try? db.run("SELECT DISTINCT word FROM book_word WHERE name=0 AND word LIKE ?", [language.prefix + "%"]) { out.append($0.string(0)) }
+        return out
     }
 
     public func save(_ term: Term) throws { try save([term]) }

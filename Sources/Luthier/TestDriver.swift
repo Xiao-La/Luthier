@@ -37,6 +37,10 @@ import WebKit
                                                  context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!, atStart: false)
             }
         case "open": model?.reading = n.first.flatMap { i in model?.store?.books.sorted { $0.title < $1.title }.dropFirst(max(0, Int(i) - 1)).first?.id }
+        case "add": model?.add([URL(fileURLWithPath: words[1])])
+        case "fetch": if let l = model?.settingUp ?? model?.language, let p = Dictionaries.shared.pack(for: l) { Dictionaries.shared.fetch(p); model?.setLevel(n.first ?? 1.7, for: l); model?.settingUp = nil }
+        case "settings": NSApp.mainMenu?.items.first?.submenu.map { m in m.items.firstIndex { $0.keyEquivalent == "," }.map(m.performActionForItem) }
+        case "tab": if let t = NSApp.windows.first(where: { $0.toolbar?.selectedItemIdentifier != nil && $0.isVisible })?.toolbar, let i = n.first, let a = t.items[Int(i)].action { NSApp.sendAction(a, to: t.items[Int(i)].target, from: t.items[Int(i)]) }
         case "export": if let model, let store = model.store { model.export(Array(store.terms.values.filter { !$0.translation.isEmpty || $0.status.rawValue < 6 }), anki: words[1] == "anki") }
         case "find":
             func page(_ v: NSView) -> PageView? { v as? PageView ?? v.subviews.lazy.compactMap(page).first }
@@ -103,6 +107,12 @@ import UIKit
             guard let view = top?.presentingViewController == nil ? window : top?.view else { return }
             let image = UIGraphicsImageRenderer(bounds: view.bounds).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
             try? image.pngData()?.write(to: URL(fileURLWithPath: words[1]))
+        case "add": model?.add([URL(fileURLWithPath: words[1])])
+        case "sample": model?.addSample()
+        case "fetch": if let l = model?.settingUp ?? model?.language, let p = Dictionaries.shared.pack(for: l) { Dictionaries.shared.fetch(p); model?.setLevel(n.first ?? 1.7, for: l); model?.settingUp = nil }
+        case "home": model?.reading = nil
+        case "skip": model?.settingUp = nil
+        case "section": model?.section = ["books": .books, "words": .words, "settings": .settings][words[1]]
         case "set": UserDefaults.standard.set(words.dropFirst(2).joined(separator: " "), forKey: words[1])
         default: page(in: window)?.test(words[0], n)
         }

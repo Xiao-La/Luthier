@@ -3,7 +3,7 @@ import SwiftUI
 
 /// One tab beside a word.
 struct DictionarySource: Identifiable, Hashable {
-    enum Kind: Hashable { case notes, system, builtIn, wiktionary, youdao, mac, web(String), pictures, sentences }
+    enum Kind: Hashable { case notes, system, builtIn, pack, wiktionary, youdao, mac, web(String), pictures, sentences }
     let id: String, name: String, kind: Kind
     var note = ""
 }
@@ -49,8 +49,68 @@ final class Dictionaries {
     private var order: [String: [String]] { didSet { save() } }
     private var hidden: [String: Set<String>] { didSet { save() } }
 
+    /// The language to explain words in, where the reader chose one. Otherwise the first of the system's that isn't the one being learned.
+    static let readerSetting = "explainWordsIn"
+    static var chosenReader: Language? { UserDefaults.standard.string(forKey: readerSetting).flatMap { $0.isEmpty ? nil : Language($0) } }
+    static func reader(of language: Language) -> Language {
+        ([chosenReader] + Locale.preferredLanguages.map(Language.normalized)).lazy.compactMap { $0 }.first { $0.code != language.code } ?? .english
+    }
     /// Whether explanations in Chinese make sense for this reader.
-    static let readsChinese = Locale.preferredLanguages.contains { $0.hasPrefix("zh") }
+    static var readsChinese: Bool { reader(of: .english).code == "zh" }
+
+    /// Dictionaries that were fetched, the ones on their way with how far they are, and what went wrong.
+    private(set) var packs: [String: PackDictionary] = [:]
+    private(set) var fetching: [String: Double] = [:]
+    private(set) var problems: [String: String] = [:]
+    private var tasks: [String: Task<Void, Never>] = [:]
+    /// Called when words can be looked up in another dictionary.
+    @ObservationIgnored var onPack: (PackDictionary) -> Void = { _ in }
+
+    /// The dictionary to fetch for a language: in the reader's own, or else in another they know, or else in English.
+    func pack(for language: Language) -> DictionaryPack? {
+        let known = [Self.chosenReader].compactMap { $0 } + Locale.preferredLanguages.compactMap(Language.normalized) + (language == .english ? [] : [.english])
+        // Someone who chose English, or whose first language is Chinese, has what they need for English in the built-in dictionary.
+        if language == .english, Self.readsChinese || Self.chosenReader == .english { return nil }
+        return known.lazy.filter { $0.code != language.code }.compactMap { DictionaryPack.explaining(language, in: $0) }.first
+    }
+    func dictionary(for language: Language) -> PackDictionary? { pack(for: language).flatMap { packs[$0.id] } }
+
+    private static func file(_ p: DictionaryPack) -> URL { folder.appending(path: p.id + ".db") }
+
+    private func loadPacks() {
+        for p in DictionaryPack.all where packs[p.id] == nil && FileManager.default.fileExists(atPath: Self.file(p).path) { packs[p.id] = try? PackDictionary(Self.file(p), pack: p) }
+    }
+
+    func fetch(_ p: DictionaryPack) {
+        guard packs[p.id] == nil, fetching[p.id] == nil else { return }
+        fetching[p.id] = 0; problems[p.id] = nil
+        tasks[p.id] = Task {
+            defer { fetching[p.id] = nil; tasks[p.id] = nil }
+            do {
+                let progress = DownloadProgress { [weak self] part in Task { @MainActor in if self?.fetching[p.id] != nil { self?.fetching[p.id] = part } } }
+                let (file, response) = try await URLSession.shared.download(from: p.url, delegate: progress)
+                defer { try? FileManager.default.removeItem(at: file) }
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+                try Task.checkCancellation()
+                fetching[p.id] = 1
+                let target = Self.file(p)
+                try await Task.detached(priority: .userInitiated) {
+                    try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try p.convert(file, to: target)
+                    // It can be fetched again, so backups needn't carry it.
+                    var values = URLResourceValues(); values.isExcludedFromBackup = true
+                    var url = target; try? url.setResourceValues(values)
+                }.value
+                let d = try PackDictionary(target, pack: p)
+                packs[p.id] = d
+                onPack(d)
+            } catch {
+                if !Task.isCancelled { problems[p.id] = error is URLError ? "The download failed. Check the internet connection and try again." : error.localizedDescription }
+            }
+        }
+    }
+    func cancel(_ p: DictionaryPack) { tasks[p.id]?.cancel() }
+    func delete(_ p: DictionaryPack) { packs[p.id] = nil; try? FileManager.default.removeItem(at: Self.file(p)) }
     static var folder: URL { Store.defaultFolder.appending(path: "Dictionaries") }
 
     private init() {
@@ -59,6 +119,7 @@ final class Dictionaries {
         order = d.dictionary(forKey: "dictionaryOrder") as? [String: [String]] ?? [:]
 hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [:]).mapValues(Set.init)
         if let url = Bundle.main.url(forResource: "dictionary", withExtension: "db") { BuiltInDictionary.shared = try? BuiltInDictionary(url) }
+        loadPacks()
         reload()
     }
 
@@ -89,9 +150,10 @@ hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [
     func all(for language: Language) -> [DictionarySource] {
         let english = language == .english
         var out = mac.filter { $0.covers(language) }.map { DictionarySource(id: "mac:" + $0.id, name: $0.name, kind: .mac, note: Device.isTouch ? "Added by you" : "From the Dictionary app") }
+        if let p = pack(for: language) { out.append(DictionarySource(id: "pack", name: p.to.plainName, kind: .pack, note: "\(p.name), " + (packs[p.id] == nil ? "\(p.megabytes) to download" : "works offline"))) }
         if english {
-            if BuiltInDictionary.shared != nil { out.append(DictionarySource(id: "built-in", name: "Built-in", kind: .builtIn, note: "Chinese and English, works offline")) }
-            out.append(DictionarySource(id: "youdao", name: "Youdao", kind: .youdao, note: "Chinese, online"))
+            if BuiltInDictionary.shared != nil { out.append(DictionarySource(id: "built-in", name: "Built-in", kind: .builtIn, note: Self.readsChinese ? "Chinese and English, works offline" : "Explains in English, works offline")) }
+            if Self.readsChinese { out.append(DictionarySource(id: "youdao", name: "Youdao", kind: .youdao, note: "Chinese, online")) }
         }
         out.append(DictionarySource(id: "wiktionary", name: "Wiktionary", kind: .wiktionary, note: "Explains in English, online"))
         #if !os(macOS)
@@ -106,7 +168,7 @@ hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [
     }
 
     private func hidden(for language: Language) -> Set<String> {
-        hidden[language.code] ?? (language == .english ? (Self.readsChinese ? ["wiktionary"] : ["youdao"]) : [])
+        hidden[language.code] ?? (language == .english ? (Self.readsChinese ? ["wiktionary"] : []) : [])
     }
     func visible(for language: Language) -> [DictionarySource] { let off = hidden(for: language); return all(for: language).filter { !off.contains($0.id) } }
     func isVisible(_ s: DictionarySource, for language: Language) -> Bool { !hidden(for: language).contains(s.id) }
@@ -144,5 +206,27 @@ hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [
         guard !files.fileExists(atPath: target.path) else { return reload() }
         try files.copyItem(at: url, to: target)
         reload()
+    }
+}
+
+extension DictionaryPack {
+    /// "French to Chinese"
+    var name: String { "\(from.plainName) to \(to.plainName)" }
+    var megabytes: String { max(1, Int((Double(size) / 1e6).rounded())).formatted() + " MB" }
+}
+
+extension Language {
+    /// "Chinese", where the script needn't be said.
+    var plainName: String { tag == "zh-Hans" || tag == "zh" ? "Chinese" : tag == "zh-Hant" ? "Traditional Chinese" : name }
+}
+
+private final class DownloadProgress: NSObject, URLSessionTaskDelegate {
+    private let report: @Sendable (Double) -> Void
+    private var watching: NSKeyValueObservation?
+    init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        let report = report
+        // The last part is for getting it ready.
+        watching = task.progress.observe(\.fractionCompleted) { p, _ in report(min(p.fractionCompleted, 0.99)) }
     }
 }

@@ -1,9 +1,11 @@
 import Foundation
 
-/// The English–Chinese and English–English dictionary that comes with the app (from ECDICT, MIT). Works offline.
+/// The English–Chinese and English–English dictionary that comes with the app (from open-learner-dict, CC BY-SA, and ECDICT, MIT). Works offline.
 public final class BuiltInDictionary: @unchecked Sendable {
     public struct Entry: Equatable, Sendable, Identifiable {
         public var word = "", phonetic = "", chinese: [String] = [], english: [String] = []
+        /// Its meanings one by one, as `EntryLayout` reads them. Rare words have none; `chinese` and `english` then say all there is.
+        var senses = ""
         /// "past tense of go", when that is what the word looked up is.
         public var forms: [String] = []
         /// Place in a list of words by frequency; 1 is the most common.
@@ -13,7 +15,13 @@ public final class BuiltInDictionary: @unchecked Sendable {
         var isListed = false
         /// The part of speech to show first.
         public var part: String?
-        public var layout: EntryLayout { EntryLayout(chinese: chinese, english: english).leading(with: part) }
+        public var layout: EntryLayout { EntryLayout(senses: senses, explains: true, chinese: chinese, english: english).leading(with: part) }
+        /// All of it in a few lines, for a card.
+        public func summary(inChinese: Bool) -> String {
+            let l = layout
+            let lines = l.groups.flatMap { g in inChinese ? g.chinese.map { ($0.label.isEmpty ? g.short : $0.label) + " " + $0.words.joined(separator: "，") } : g.english.filter { !$0.isExtra }.map { g.short + " " + $0.text } }
+            return lines.isEmpty && inChinese ? summary(inChinese: false) : lines.prefix(8).joined(separator: "\n")
+        }
     }
 
     public nonisolated(unsafe) static var shared: BuiltInDictionary?
@@ -38,9 +46,9 @@ public final class BuiltInDictionary: @unchecked Sendable {
         var out: [PictureSearch] = []
         for g in e.layout.groups {
             for m in g.english where !m.isDated {
-                let whole = m.text.prefix { !";(:".contains($0) }, start = whole.prefix { $0 != "," }
+                let whole = m.text.replacing(#/^\([^)]*\)\s*/#, with: "").prefix { !";(:".contains($0) }, start = whole.prefix { $0 != "," }
                 // A comma may stand between two adjectives, as in "a grunting, low, animal-like noise".
-                var words = (start.split(separator: " ").count > 3 || !whole.contains(",") ? String(start) : whole.replacingOccurrences(of: ",", with: "")).split(separator: " ").drop { ["a", "an", "the"].contains($0.lowercased()) }.map(String.init)
+                var words = (start.split(separator: " ").count > 3 || !whole.contains(",") ? String(start) : whole.replacingOccurrences(of: ",", with: "")).split(separator: " ").drop { ["a", "an", "the", "to"].contains($0.lowercased()) }.map(String.init)
                 if words.count > 8 {
                     words = Array(words.prefix(8))
                     // Not cut off after "used for".
@@ -130,9 +138,10 @@ public final class BuiltInDictionary: @unchecked Sendable {
 
     private func entry(_ key: String) -> Entry? {
         var e: Entry?
-        try? db.run("SELECT shown,phonetic,zh,en,rank FROM entry WHERE word=?", [key]) { r in
-            e = Entry(word: r.string(0), phonetic: EntryLayout.saidInTwoWays[key] ?? EntryLayout.phonetic(r.string(1)), chinese: r.string(2).split(separator: "\n").map(String.init),
-                      english: Self.senses(r.string(3)), rank: r.isNull(4) ? nil : r.int(4))
+        try? db.run("SELECT shown,phonetic,zh,en,rank,senses FROM entry WHERE word=?", [key]) { r in
+            e = Entry(word: r.string(0), phonetic: EntryLayout.saidInTwoWays[key] ?? (r.string(5).isEmpty ? EntryLayout.phonetic(r.string(1)) : r.string(1)), chinese: r.string(2).split(separator: "\n").map(String.init),
+                      english: Self.senses(r.string(3)), senses: r.string(5), rank: r.isNull(4) ? nil : r.int(4))
+            e?.isListed = !r.string(5).isEmpty
         }
         return e
     }

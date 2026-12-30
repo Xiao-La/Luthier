@@ -96,7 +96,7 @@ private struct LanguagePicker: View {
 
 private struct DictionarySettings: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("explainIn") private var explainIn = Dictionaries.readsChinese ? "both" : "en"
+    @AppStorage("explainIn") private var explainIn = "both"
     @AppStorage("translator") private var translator = Dictionaries.readsChinese ? "youdao" : "apple"
     @State private var problem: String?
     @State private var choosing = false
@@ -117,7 +117,7 @@ private struct DictionarySettings: View {
     #if os(macOS)
     private var content: some View {
         VStack(alignment: .leading, spacing: 14) {
-            LanguagePicker()
+            HStack(spacing: 20) { LanguagePicker(); ReaderPicker() }
             Text("Shown beside a word, in this order. Drag to rearrange.").foregroundStyle(.secondary)
             List {
                 ForEach(dictionaries.all(for: language)) { s in
@@ -125,6 +125,7 @@ private struct DictionarySettings: View {
                         Toggle(s.name, isOn: Binding(get: { dictionaries.isVisible(s, for: language) }, set: { dictionaries.setVisible(s, $0, for: language) }))
                         Spacer()
                         Text(s.note).font(.system(size: 12)).foregroundStyle(.secondary)
+                        if s.kind == .pack { PackControl(language: language) }
                         if case .web = s.kind { Button { dictionaries.remove(s) } label: { Image(systemName: "minus.circle") }.buttonStyle(.plain).foregroundStyle(.secondary).help("Remove").accessibilityLabel("Remove \(s.name)") }
                     }.padding(.vertical, 2)
                 }.onMove { dictionaries.move(from: $0, to: $1, for: language) }
@@ -145,8 +146,8 @@ private struct DictionarySettings: View {
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let problem { Text(problem).foregroundStyle(.red).font(.system(size: 12)) }
             Divider()
-            if language == .english { Picker("Built-in dictionary explains in", selection: $explainIn) { Text("Chinese and English").tag("both"); Text("Chinese").tag("zh"); Text("English").tag("en") }.fixedSize() }
-            if language == .english { Picker("Translate sentences with", selection: $translator) { Text("Youdao (Chinese, online)").tag("youdao"); Text("\(Device.system) (any language, on this \(Device.name))").tag("apple") }.fixedSize() } else { Text("Sentences are translated by \(Device.system), on this \(Device.name).").foregroundStyle(.secondary) }
+            if language == .english, Dictionaries.readsChinese { Picker("Built-in dictionary explains in", selection: $explainIn) { Text("Chinese and English").tag("both"); Text("Chinese").tag("zh"); Text("English").tag("en") }.fixedSize() }
+            if language == .english, Dictionaries.readsChinese { Picker("Translate sentences with", selection: $translator) { Text("Youdao (Chinese, online)").tag("youdao"); Text("\(Device.system) (any language, on this \(Device.name))").tag("apple") }.fixedSize() } else { Text("Sentences are translated by \(Device.system), on this \(Device.name).").foregroundStyle(.secondary) }
         }
         .padding(24)
     }
@@ -154,11 +155,15 @@ private struct DictionarySettings: View {
     @Environment(\.theme) private var theme
     private var content: some View {
         List {
+            Section { LanguagePicker(); ReaderPicker() }.listRowBackground(theme.surface)
             Section {
-                LanguagePicker()
                 ForEach(dictionaries.all(for: language)) { s in
                     Toggle(isOn: Binding(get: { dictionaries.isVisible(s, for: language) }, set: { dictionaries.setVisible(s, $0, for: language) })) {
-                        VStack(alignment: .leading, spacing: 2) { Text(s.name); Text(s.note).font(.system(size: 13)).foregroundStyle(theme.muted) }
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) { Text(s.name); Text(s.note).font(.system(size: 13)).foregroundStyle(theme.muted) }
+                            Spacer(minLength: 8)
+                            if s.kind == .pack { PackControl(language: language) }
+                        }
                     }
                     .swipeActions { if case .web = s.kind { Button("Remove", role: .destructive) { dictionaries.remove(s) } } }
                 }.onMove { dictionaries.move(from: $0, to: $1, for: language) }
@@ -176,9 +181,9 @@ private struct DictionarySettings: View {
                 if let problem { Text(problem).foregroundStyle(theme.danger).font(.system(size: 13)) }
             } footer: { Text("“Apple” shows the dictionaries chosen in the Settings app, under General, Dictionary, where more can be downloaded for free. If you own one made for the Mac’s Dictionary app, such as Collins, put its .dictionary folder in Files and add it here.").foregroundStyle(theme.muted) }.listRowBackground(theme.surface)
             Section {
-                if language == .english { Picker("Built-in explains in", selection: $explainIn) { Text("Chinese and English").tag("both"); Text("Chinese").tag("zh"); Text("English").tag("en") } }
-                if language == .english { Picker("Translate sentences with", selection: $translator) { Text("Youdao (Chinese, online)").tag("youdao"); Text("\(Device.system) (offline)").tag("apple") } }
-            } footer: { if language != .english { Text("Sentences are translated by \(Device.system), on this \(Device.name).").foregroundStyle(theme.muted) } }.listRowBackground(theme.surface)
+                if language == .english, Dictionaries.readsChinese { Picker("Built-in explains in", selection: $explainIn) { Text("Chinese and English").tag("both"); Text("Chinese").tag("zh"); Text("English").tag("en") } }
+                if language == .english, Dictionaries.readsChinese { Picker("Translate sentences with", selection: $translator) { Text("Youdao (Chinese, online)").tag("youdao"); Text("\(Device.system) (offline)").tag("apple") } }
+            } footer: { if language != .english || !Dictionaries.readsChinese { Text("Sentences are translated by \(Device.system), on this \(Device.name).").foregroundStyle(theme.muted) } }.listRowBackground(theme.surface)
         }.scrollContentBackground(.hidden)
     }
     #endif
@@ -253,8 +258,9 @@ private struct LibrarySettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Words you know").font(.headline)
-            text("Marks the most common English words as known, so only the less common ones are highlighted. Nothing you noted yourself changes.")
-            Button("Set Vocabulary Level…") { model.choosingLevel = true }.pillOnTouch()
+            text("Marks easy words as known, so only the harder ones are highlighted. Nothing you noted yourself changes.")
+            if model.languages.count > 1 { LanguagePicker() }
+            Button("Set Vocabulary Level…") { model.settingUp = model.language }.pillOnTouch()
             Divider().padding(.vertical, 4)
             #if os(macOS)
             Text("Import from Lute").font(.headline)
@@ -274,36 +280,85 @@ private struct LibrarySettings: View {
     private func text(_ s: String) -> some View { Text(s).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
 }
 
-/// Asks roughly how many words someone knows, so the first book isn't one big highlight.
-struct LevelView: View {
+/// Which language words are explained in.
+struct ReaderPicker: View {
+    var title = "Explain words in"
+    @AppStorage(Dictionaries.readerSetting) private var reader = ""
+    var body: some View {
+        let automatic = Dictionaries.reader(of: .english)
+        Picker(title, selection: $reader) {
+            Text(reader.isEmpty ? "Automatic (\((Locale.preferredLanguages.first.flatMap(Language.normalized) ?? automatic).plainName))" : "Automatic").tag("")
+            Divider()
+            ForEach(DictionaryPack.readers) { Text($0.plainName).tag($0.tag) }
+        }
+        #if os(macOS)
+        .fixedSize()
+        #endif
+    }
+}
+
+/// Fetches or removes the dictionary of a language.
+private struct PackControl: View {
+    let language: Language
+    private var dictionaries: Dictionaries { .shared }
+    var body: some View {
+        if let p = dictionaries.pack(for: language) {
+            if let part = dictionaries.fetching[p.id] { ProgressView(value: part).frame(width: 60) }
+            else if dictionaries.packs[p.id] == nil { Button(dictionaries.problems[p.id] == nil ? "Download" : "Try Again") { dictionaries.fetch(p) }.buttonStyle(PillButton(small: true)) }
+            else { Button { dictionaries.delete(p) } label: { Image(systemName: "trash") }.buttonStyle(.plain).foregroundStyle(.secondary).help("Remove the download").accessibilityLabel("Remove the download") }
+        }
+    }
+}
+
+/// Once for every language someone starts to read in: what to explain words in, and roughly how much they know, so the first book isn't one big highlight.
+struct SetupView: View {
+    let language: Language
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    @State private var level = 3000
-    private let levels = [(1000, "Beginner", "Simple everyday sentences"), (3000, "Intermediate", "Everyday conversation, easy books"), (6000, "Upper intermediate", "News, most novels with a dictionary"), (10000, "Advanced", "Novels with few unknown words"), (0, "Start from nothing", "Every word is new until you mark it")]
+    @AppStorage(Dictionaries.readerSetting) private var reader = ""
+    @State private var level = -1.0
+    private var dictionaries: Dictionaries { .shared }
+    private var levels: [(value: Double, name: String, about: String, count: String)] {
+        language == .english
+            ? [(1000, "Beginner", "Simple everyday sentences", "1,000 words"), (3000, "Intermediate", "Everyday conversation, easy books", "3,000 words"), (6000, "Upper intermediate", "News, most novels with a dictionary", "6,000 words"), (10000, "Advanced", "Novels with few unknown words", "10,000 words"), (0, "Start from nothing", "Every word is new until you mark it", "")]
+            : [(1, "Beginner", "Simple everyday sentences", "A1"), (1.7, "Elementary", "Everyday conversation", "A2"), (2.4, "Intermediate", "Easy books", "B1"), (3.2, "Advanced", "Most novels with a dictionary", "B2"), (0, "Start from nothing", "Every word is new until you mark it", "")]
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("How much English do you know?").font(.custom("Georgia", size: 23))
-            Text("Common words up to your level are marked as known, and the rest are highlighted. You can change any word later.").foregroundStyle(theme.muted).padding(.top, 6).padding(.bottom, 14).fixedSize(horizontal: false, vertical: true)
-            ForEach(levels, id: \.0) { n, name, about in
-                Button { level = n } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: level == n ? "largecircle.fill.circle" : "circle").foregroundStyle(level == n ? theme.accent : theme.muted)
-                        VStack(alignment: .leading, spacing: 2) { Text(name).fontWeight(.medium); Text(about).font(.system(size: 13)).foregroundStyle(theme.muted) }
-                        Spacer()
-                        if n > 0 { Text("\(n.formatted()) words").monospacedDigit().foregroundStyle(theme.muted) }
-                    }.padding(.horizontal, 12).padding(.vertical, 9).background(level == n ? theme.fill : .clear, in: .rect(cornerRadius: 9)).contentShape(.rect)
-                }.buttonStyle(.plain).accessibilityAddTraits(level == n ? .isSelected : [])
-            }
-            HStack {
-                Spacer()
-                Button("Not Now") { dismiss() }.buttonStyle(PillButton()).keyboardShortcut(.cancelAction)
-                Button("Done") { model.setLevel(level); dismiss() }.buttonStyle(PillButton(prominent: true)).keyboardShortcut(.defaultAction)
-            }.padding(.top, 16)
-        }
-        .font(.system(size: 14)).padding(24).foregroundStyle(theme.ink).sheetSize(460, background: theme.surface)
+        let pack = dictionaries.pack(for: language), missing = pack.flatMap { dictionaries.packs[$0.id] == nil ? $0 : nil }
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Reading in \(language.plainName)").font(.custom("Georgia", size: 23))
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack { if Device.isTouch { Text("Explain words in"); Spacer() }; ReaderPicker() }
+                    Text(missing.map { "The \($0.name) dictionary is downloaded once, \($0.megabytes), and then works offline." } ?? (pack == nil && language != .english ? "Wiktionary explains words in English, online." : "The dictionary is on this \(Device.name) and works offline."))
+                        .font(.system(size: 13)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+                }.padding(.top, 12)
+                if language == .english || pack != nil {
+                    Text("How much \(language.plainName) do you know?").font(.custom("Georgia", size: 18)).padding(.top, 20)
+                    Text("Easy words up to your level are marked as known, and the rest are highlighted. You can change any word later.").font(.system(size: 13)).foregroundStyle(theme.muted).padding(.top, 4).padding(.bottom, 8).fixedSize(horizontal: false, vertical: true)
+                    ForEach(levels, id: \.value) { l in
+                        let on = chosen == l.value
+                        Button { level = l.value } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? theme.accent : theme.muted)
+                                VStack(alignment: .leading, spacing: 2) { Text(l.name).fontWeight(.medium); Text(l.about).font(.system(size: 13)).foregroundStyle(theme.muted) }
+                                Spacer()
+                                Text(l.count).monospacedDigit().foregroundStyle(theme.muted)
+                            }.padding(.horizontal, 12).padding(.vertical, 8).background(on ? theme.fill : .clear, in: .rect(cornerRadius: 9)).contentShape(.rect)
+                        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button("Not Now") { dismiss() }.buttonStyle(PillButton()).keyboardShortcut(.cancelAction)
+                    Button(missing == nil ? "Done" : "Download") { if let missing { dictionaries.fetch(missing) }; model.setLevel(chosen, for: language); dismiss() }.buttonStyle(PillButton(prominent: true)).keyboardShortcut(.defaultAction)
+                }.padding(.top, 16)
+            }.padding(24)
+        .font(.system(size: 14)).foregroundStyle(theme.ink).sheetSize(460, background: theme.surface)
     }
+
+    private var chosen: Double { level >= 0 ? level : levels[1].value }
 }
 
 struct ShortcutsView: View {

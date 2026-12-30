@@ -57,7 +57,8 @@ final class AppModel {
     var reading: String?
     var choosingFiles = false
     var pastingText = false
-    var choosingLevel = false
+    /// The language someone is about to start reading in.
+    var settingUp: Language?
     var showingShortcuts = false
     /// A file waiting for a place to be saved.
     var exporting: ExportFile?
@@ -69,13 +70,29 @@ final class AppModel {
     init() {
         do { store = try Store() } catch { message = Message(title: "Luthier can’t open its library", text: error.localizedDescription) }
         _ = Dictionaries.shared
-        Task { [store] in if let forms = await Task.detached(priority: .userInitiated, operation: { BuiltInDictionary.shared?.forms() }).value { store?.forms = forms } }
+        Dictionaries.shared.onPack = { [weak self] in self?.use($0) }
+        Task { [weak self] in
+            if let forms = await Task.detached(priority: .userInitiated, operation: { BuiltInDictionary.shared?.forms() }).value { self?.englishForms = forms }
+            self?.gatherForms()
+        }
         sync = store.map(LibrarySync.init)
         sync?.onRename = { [weak self] new in if let id = self?.reading, let other = new[id] { self?.reading = other } }
         #if DRIVER
         if let path = ProcessInfo.processInfo.environment["LUTHIER_DRIVER"] { TestDriver.start(path); TestDriver.model = self }
         #endif
     }
+
+    @ObservationIgnored private var englishForms: [String: String] = [:]
+    /// Which words of the books are forms of others, as far as the dictionaries here know.
+    func gatherForms() {
+        guard let store else { return }
+        var forms = englishForms
+        for l in store.languages where l != .english { if let d = Dictionaries.shared.dictionary(for: l) { forms.merge(d.forms(among: store.words(in: l))) { a, _ in a } } }
+        if forms != store.forms { store.forms = forms }
+    }
+
+    /// A dictionary has arrived: it knows forms, and how hard words are.
+    private func use(_ d: PackDictionary) { gatherForms(); applyLevel(d.pack.from) }
 
     /// Runs a change to the library and reports it if it fails, so nothing is lost silently.
     func perform(_ change: (Store) throws -> Void) {
@@ -134,14 +151,27 @@ final class AppModel {
 
     /// Once, when someone starts without any words.
     private func askLevel() {
-        guard let store, store.terms.isEmpty, store.books.last?.language == .english, !UserDefaults.standard.bool(forKey: "askedLevel") else { return }
-        UserDefaults.standard.set(true, forKey: "askedLevel")
-        choosingLevel = true
+        guard let store, let book = store.books.max(by: { $0.added < $1.added }) else { return }
+        let language = book.language, setting = language == .english ? "askedLevel" : "askedLevel." + language.code
+        gatherForms(); applyLevel(language)
+        guard language == .english || Dictionaries.shared.pack(for: language) != nil, !UserDefaults.standard.bool(forKey: setting), !store.terms.values.contains(where: { $0.language.code == language.code }) else { return }
+        UserDefaults.standard.set(true, forKey: setting)
+        settingUp = language
     }
 
-    func setLevel(_ count: Int) {
-        guard count > 0, let dictionary = BuiltInDictionary.shared else { return }
-        perform { try $0.addKnown(dictionary.common(count)) }
+    /// `level` is a number of common words for English, and a difficulty for other languages.
+    func setLevel(_ level: Double, for language: Language) {
+        guard level > 0 else { return }
+        if language == .english { if let d = BuiltInDictionary.shared { perform { try $0.addKnown(d.common(Int(level))) } }; return }
+        UserDefaults.standard.set(level, forKey: "level." + language.code)
+        applyLevel(language)
+    }
+
+    /// Other languages have no list of common words to go by, so it is done for the words of the books there are, and again with every new book.
+    private func applyLevel(_ language: Language) {
+        let level = UserDefaults.standard.double(forKey: "level." + language.code)
+        guard language != .english, level > 0, let d = Dictionaries.shared.dictionary(for: language) else { return }
+        perform { try $0.addKnown(d.known(among: $0.words(in: language), upTo: level).map(Language.word), language: language) }
     }
 
     func export(_ words: [Term], anki: Bool) {
@@ -154,7 +184,7 @@ final class AppModel {
                 let english = t.language == .english ? BuiltInDictionary.shared : nil, example = store.examples(of: t.key, limit: 1, pages: 12).first
                 let entry = english?.lookup(t.key, as: example.flatMap { PartOfSpeech.of(t.text, in: $0.sentence) }).first
                 let meaning = store.meaning(of: t)
-                cards.append(Card(term: t, meaning: meaning.isEmpty ? (entry.map { ($0.chinese.isEmpty || !Dictionaries.readsChinese ? $0.english : $0.chinese).joined(separator: "\n") } ?? "") : meaning,
+                cards.append(Card(term: t, meaning: meaning.isEmpty ? (entry?.summary(inChinese: Dictionaries.readsChinese) ?? "") : meaning,
                                   phonetic: english?.phonetic(of: t.key) ?? t.language.reading(of: t.text) ?? "", sentence: example?.sentence ?? "", source: example?.book ?? "", picture: store.pictureKey(for: t).flatMap { store.picture(for: $0) }))
                 await Task.yield()
             }
@@ -228,7 +258,7 @@ struct RootView: View {
         .fileExporter(isPresented: Binding(get: { model.exporting != nil }, set: { if !$0 { model.exporting = nil } }), document: model.exporting, contentType: model.exporting?.type ?? .data, defaultFilename: model.exporting?.name) {
             if case .failure(let e) = $0 { model.message = .init(title: "The file couldn’t be saved", text: e.localizedDescription) }
         }
-        .sheet(isPresented: $model.choosingLevel) { LevelView().environment(\.theme, theme) }
+        .sheet(item: $model.settingUp) { SetupView(language: $0).environment(model).environment(\.theme, theme) }
         .sheet(isPresented: $model.pastingText) { PasteTextView().environment(\.theme, theme) }
         .sheet(isPresented: $model.showingShortcuts) { ShortcutsView().environment(\.theme, theme) }
         .alert(model.message?.title ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
