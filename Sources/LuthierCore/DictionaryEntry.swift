@@ -143,6 +143,25 @@ public struct EntryLayout: Equatable, Sendable {
         return out.isEmpty ? "form" : out.joined(separator: " and ")
     }
 
+    /// "past tense and past participle of tug" in the language of the interface. The English is what the code goes by.
+    public static func name(ofForm form: String) -> String {
+        guard let of = form.range(of: " of ", options: .backwards) else { return form }
+        let kinds = form[..<of.lowerBound].components(separatedBy: " and ").map { kind in
+            switch kind {
+            case "past tense": String(localized: "past tense")
+            case "past participle": String(localized: "past participle")
+            case "present participle": String(localized: "present participle")
+            case "plural": String(localized: "plural")
+            case "third person singular": String(localized: "third person singular")
+            case "comparative": String(localized: "comparative")
+            case "superlative": String(localized: "superlative")
+            case "form": String(localized: "form")
+            default: kind
+            }
+        }
+        return String(localized: "\(kinds.formatted(.list(type: .and).locale(.interface))) of \(String(form[of.upperBound...]))")
+    }
+
     /// Splits at commas and semicolons, but not inside brackets.
     static func split(_ s: String) -> [String] {
         var out = [""], depth = 0
@@ -257,6 +276,31 @@ public enum Meanings {
 
 /// What a word is in its sentence, so that the meaning that fits comes first.
 public enum PartOfSpeech {
+    /// What `EntryLayout` calls a part of speech, in the language of the interface. Those of Wiktionary that are rarer stay in English.
+    public static func name(_ part: String) -> String {
+        switch part {
+        case "noun": String(localized: "noun")
+        case "proper noun": String(localized: "proper noun")
+        case "verb": String(localized: "verb")
+        case "auxiliary": String(localized: "auxiliary")
+        case "adjective": String(localized: "adjective")
+        case "adverb": String(localized: "adverb")
+        case "pronoun": String(localized: "pronoun")
+        case "preposition": String(localized: "preposition")
+        case "conjunction": String(localized: "conjunction")
+        case "interjection": String(localized: "interjection")
+        case "number": String(localized: "number")
+        case "article": String(localized: "article")
+        case "determiner": String(localized: "determiner")
+        case "particle": String(localized: "particle")
+        case "abbreviation": String(localized: "abbreviation")
+        case "prefix": String(localized: "prefix")
+        case "suffix": String(localized: "suffix")
+        case "phrase": String(localized: "phrase")
+        default: part
+        }
+    }
+
     /// `offset` tells apart the two in "he had wound the clock, and the wound on his hand hurt".
     public static func of(_ word: String, in sentence: String, at offset: Int = 0) -> String? {
         guard !sentence.isEmpty, let start = Range(NSRange(location: min(offset, sentence.utf16.count), length: 0), in: sentence)?.lowerBound,

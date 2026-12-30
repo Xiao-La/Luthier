@@ -27,7 +27,7 @@ struct StatsView: View {
                     figure(terms.filter { $0.status == .known }.count.formatted(), "known words")
                 }.padding(.bottom, 30)
                 Text("Last 30 days").font(.custom("Georgia", size: 19))
-                Text("\(time(month.reduce(0) { $0 + $1.seconds })) in all, \(month.reduce(0) { $0 + $1.words }.formatted()) words").foregroundStyle(theme.muted).font(.system(size: 13)).padding(.top, 3).padding(.bottom, 14)
+                Text("\(time(month.reduce(0) { $0 + $1.seconds })) in all, \(month.reduce(0) { $0 + $1.words }) words").foregroundStyle(theme.muted).font(.system(size: 13)).padding(.top, 3).padding(.bottom, 14)
                 Chart(month) { d in
                     BarMark(x: .value("Day", d.day, unit: .day), y: .value("Minutes", d.seconds / 60), width: .ratio(0.62)).foregroundStyle(theme.accent.opacity(0.75)).cornerRadius(3)
                         .accessibilityLabel(d.day.formatted(date: .abbreviated, time: .omitted)).accessibilityValue(time(d.seconds))
@@ -59,8 +59,8 @@ struct StatsView: View {
         .onAppear { days = model.store?.readingDays() ?? []; speed = model.store?.readingSpeed() }
     }
 
-    private func figure(_ value: String, _ name: String) -> some View {
+    private func figure(_ value: String, _ name: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 3) { Text(value).font(.custom("Georgia", size: 30)); Text(name).font(.system(size: 13)).foregroundStyle(theme.muted) }.frame(maxWidth: .infinity, alignment: .leading)
     }
-    private func time(_ seconds: Double) -> String { let m = Int(seconds / 60); return m < 60 ? "\(m) min" : "\(m / 60) h \(m % 60) min" }
+    private func time(_ seconds: Double) -> String { let m = Int(seconds / 60); return m < 60 ? String(localized: "\(m) min") : String(localized: "\(m / 60) h \(m % 60) min") }
 }

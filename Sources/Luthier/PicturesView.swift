@@ -27,10 +27,10 @@ struct PicturesView: View {
                 Menu {
                     Button("Choose File…") { choosing = true }
                     #if os(macOS)
-                    Button("Paste") { if let d = NSPasteboard.general.data(forType: .png) ?? NSPasteboard.general.data(forType: .tiff) { attach(d) } else { note = "There is no picture on the clipboard." } }
+                    Button("Paste") { if let d = NSPasteboard.general.data(forType: .png) ?? NSPasteboard.general.data(forType: .tiff) { attach(d) } else { note = String(localized: "There is no picture on the clipboard.") } }
                     #else
                     Button("Choose Photo…") { choosingPhoto = true }
-                    Button("Paste") { if let d = UIPasteboard.general.image?.pngData() { attach(d) } else { note = "There is no picture on the clipboard." } }
+                    Button("Paste") { if let d = UIPasteboard.general.image?.pngData() { attach(d) } else { note = String(localized: "There is no picture on the clipboard.") } }
                     #endif
                 } label: { Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(.rect) }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
@@ -59,7 +59,7 @@ struct PicturesView: View {
                             .overlay { if saving == r.id { ProgressView().controlSize(.small).padding(8).background(.regularMaterial, in: .circle) } }
                             .overlay(alignment: .bottomTrailing) { if saved == r.id { Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).foregroundStyle(.white, .green).padding(6) } }
                             .clipShape(.rect(cornerRadius: 8)).contentShape(.rect)
-                        }.buttonStyle(.plain).help(r.title).accessibilityLabel(r.title.isEmpty ? "Picture" : r.title)
+                        }.buttonStyle(.plain).help(r.title).accessibilityLabel(r.title.isEmpty ? String(localized: "Picture") : r.title)
                     }
                 }.padding(.horizontal, 10).padding(.bottom, 12)
             }
@@ -78,8 +78,8 @@ struct PicturesView: View {
             do {
                 let results = try await Pictures.search(asked.words, language: lookup.language)
                 found = Pictures.mixed([await chosen + results])
-                if found.isEmpty { note = "No pictures found." }
-            } catch { if !Task.isCancelled { found = await chosen; if found.isEmpty { note = "Picture search can’t be reached. Check the internet connection." } } }
+                if found.isEmpty { note = String(localized: "No pictures found.") }
+            } catch { if !Task.isCancelled { found = await chosen; if found.isEmpty { note = String(localized: "Picture search can’t be reached. Check the internet connection.") } } }
             if !Task.isCancelled { searching = false }
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.image]) { result in
@@ -105,12 +105,12 @@ struct PicturesView: View {
             let data = try await Pictures.download(r)
             model.perform { try $0.setPicture(data, for: $0.draft(lookup.key, text: lookup.text, language: lookup.language)) }
             saved = r.id
-        } catch { note = "That picture couldn’t be downloaded. Try another one." }
+        } catch { note = String(localized: "That picture couldn’t be downloaded. Try another one.") }
         saving = nil
     }
 
     private func attach(_ data: Data) {
-        guard let small = Pictures.reduced(data) else { note = "That isn’t a picture."; return }
+        guard let small = Pictures.reduced(data) else { note = String(localized: "That isn’t a picture."); return }
         model.perform { try $0.setPicture(small, for: $0.draft(lookup.key, text: lookup.text, language: lookup.language)) }
     }
 }

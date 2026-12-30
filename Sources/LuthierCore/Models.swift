@@ -8,9 +8,9 @@ public enum Status: Int, CaseIterable, Sendable, Identifiable {
     public var isLearning: Bool { rawValue <= 5 }
     public var name: String {
         switch self {
-        case .ignored: "Ignored"
-        case .known: "Known"
-        default: "Learning \(rawValue)"
+        case .ignored: String(localized: "Ignored")
+        case .known: String(localized: "Known")
+        default: String(localized: "Learning \(rawValue)")
         }
     }
 }

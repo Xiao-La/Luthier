@@ -18,9 +18,9 @@ struct TextStyleView: View {
                             Text("Aa").font(.custom("Georgia", size: 18)).foregroundStyle(name.theme.ink)
                                 .frame(maxWidth: .infinity).frame(height: 44).background(name.theme.paper, in: .rect(cornerRadius: 9))
                                 .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(themes.name == name ? Color.primary : .gray.opacity(0.35), lineWidth: themes.name == name ? 2 : 1) }
-                            Text(name.rawValue.capitalized).font(.system(size: 11)).foregroundStyle(.secondary)
+                            Text(name.title).font(.system(size: 11)).foregroundStyle(.secondary)
                         }
-                    }.buttonStyle(.plain).accessibilityLabel(name.rawValue.capitalized)
+                    }.buttonStyle(.plain).accessibilityLabel(name.title)
                 }
             }
             Toggle("Switch between light and dark with the system", isOn: Binding(get: { themes.followsSystem }, set: { on in themes.prefersDark = themes.isDark; themes.followsSystem = on }))
@@ -28,7 +28,7 @@ struct TextStyleView: View {
             row("Text size") {
                 HStack(spacing: 6) {
                     Button { TextSettings.changeSize(by: -1) } label: { Text("A").font(.custom("Georgia", size: 13)).frame(width: 30, height: 20) }.accessibilityLabel("Smaller")
-                    Text(settings.size == 1 ? "Auto" : settings.size.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().lineLimit(1).frame(width: 52)
+                    Text(settings.size == 1 ? String(localized: "Auto") : settings.size.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().lineLimit(1).frame(width: 52)
                     Button { TextSettings.changeSize(by: 1) } label: { Text("A").font(.custom("Georgia", size: 18)).frame(width: 30, height: 20) }.accessibilityLabel("Larger")
                 }
             }
@@ -41,9 +41,9 @@ struct TextStyleView: View {
         }
     }
 
-    private func row(_ name: String, @ViewBuilder _ control: () -> some View) -> some View { HStack { Text(name); Spacer(minLength: 12); control() } }
+    private func row(_ name: LocalizedStringKey, @ViewBuilder _ control: () -> some View) -> some View { HStack { Text(name); Spacer(minLength: 12); control() } }
 
-    private func choice<T: Hashable>(_ name: String, _ value: Binding<T>, _ options: [(String, T)]) -> some View {
+    private func choice<T: Hashable>(_ name: LocalizedStringKey, _ value: Binding<T>, _ options: [(LocalizedStringKey, T)]) -> some View {
         row(name) { Picker(name, selection: value) { ForEach(options, id: \.1) { Text($0.0).tag($0.1) } }.pickerStyle(.segmented).labelsHidden().fixedSize() }
     }
 }
@@ -78,7 +78,7 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden).navigationTitle("Settings")
     }
 
-    private func link(_ name: String, _ icon: String, @ViewBuilder _ page: @escaping () -> some View) -> some View {
+    private func link(_ name: LocalizedStringKey, _ icon: String, @ViewBuilder _ page: @escaping () -> some View) -> some View {
         NavigationLink { page().frame(maxWidth: .infinity, maxHeight: .infinity).background(theme.paper, ignoresSafeAreaEdges: .all).barBackground(theme.paper).navigationTitle(name).navigationBarTitleDisplayMode(.inline) } label: { Label(name, systemImage: icon) }
     }
     private func scrolling(_ content: () -> some View) -> some View { let c = content(); return ScrollView { c.frame(maxWidth: 620).frame(maxWidth: .infinity) } }
@@ -155,7 +155,11 @@ private struct DictionarySettings: View {
     @Environment(\.theme) private var theme
     private var content: some View {
         List {
-            Section { LanguagePicker(); ReaderPicker() }.listRowBackground(theme.surface)
+            Section {
+                LanguagePicker()
+                // In a row of its own making the choice is not shortened.
+                HStack { Text("Explain words in"); Spacer(); ReaderPicker().labelsHidden().fixedSize() }
+            }.listRowBackground(theme.surface)
             Section {
                 ForEach(dictionaries.all(for: language)) { s in
                     Toggle(isOn: Binding(get: { dictionaries.isVisible(s, for: language) }, set: { dictionaries.setVisible(s, $0, for: language) })) {
@@ -234,15 +238,20 @@ private struct SpeechSettings: View {
             if model.languages.count > 1 { HStack { Text("Language"); LanguagePicker().labelsHidden() } }
             HStack { Text("Voice"); Picker("Voice", selection: Binding(get: { voice }, set: { voice = $0; UserDefaults.standard.set($0, forKey: Voice.setting(for: model.language)) })) {
                 Text("Automatic").tag("")
-                ForEach(voices, id: \.identifier) { v in Text("\(v.name) (\(Locale(identifier: "en").localizedString(forIdentifier: v.language) ?? v.language))\(v.quality == .default ? "" : ", high quality")").tag(v.identifier) }
+                ForEach(voices, id: \.identifier) { v in Text(name(of: v)).tag(v.identifier) }
             }.labelsHidden() }
             HStack { Text("Speed"); Slider(value: $rate, in: 0.6...1.3).frame(maxWidth: 220).accessibilityLabel("Speed") }
             Button("Play a Sample") { Speaker.shared.say(sample, language: model.language) }.pillOnTouch()
-            Text("More natural voices can be downloaded for free in \(Device.isTouch ? "Settings" : "System Settings"), under Accessibility, \(Device.spokenContent).").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(Device.isTouch ? "More natural voices can be downloaded for free in Settings, under Accessibility, \(Device.spokenContent)." : "More natural voices can be downloaded for free in System Settings, under Accessibility, \(Device.spokenContent).").font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }.padding(24).frame(maxWidth: .infinity, alignment: .leading).onChange(of: model.language, initial: true) {
             voices = Voice.available(for: model.language)
             voice = UserDefaults.standard.string(forKey: Voice.setting(for: model.language)) ?? ""
         }
+    }
+
+    private func name(of v: AVSpeechSynthesisVoice) -> String {
+        let language = Locale.interface.localizedString(forIdentifier: v.language) ?? v.language
+        return v.quality == .default ? "\(v.name) (\(language))" : String(localized: "\(v.name) (\(language)), high quality")
     }
 
     /// Something from a book in that language.
@@ -277,19 +286,19 @@ private struct LibrarySettings: View {
             #endif
         }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
     }
-    private func text(_ s: String) -> some View { Text(s).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+    private func text(_ s: LocalizedStringKey) -> some View { Text(s).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
 }
 
 /// Which language words are explained in.
 struct ReaderPicker: View {
-    var title = "Explain words in"
+    var title: LocalizedStringKey = "Explain words in"
     @AppStorage(Dictionaries.readerSetting) private var reader = ""
     var body: some View {
         let automatic = Dictionaries.reader(of: .english)
         Picker(title, selection: $reader) {
-            Text(reader.isEmpty ? "Automatic (\((Locale.preferredLanguages.first.flatMap(Language.normalized) ?? automatic).plainName))" : "Automatic").tag("")
+            Text(reader.isEmpty ? "Automatic (\((Dictionaries.known.first ?? automatic).plainName))" : "Automatic").tag("")
             Divider()
-            ForEach(DictionaryPack.readers) { Text($0.plainName).tag($0.tag) }
+            ForEach(DictionaryPack.readers) { Text($0.plainTitle).tag($0.tag) }
         }
         #if os(macOS)
         .fixedSize()
@@ -319,9 +328,10 @@ struct SetupView: View {
     @AppStorage(Dictionaries.readerSetting) private var reader = ""
     @State private var level = -1.0
     private var dictionaries: Dictionaries { .shared }
-    private var levels: [(value: Double, name: String, about: String, count: String)] {
+    private func words(_ n: Int) -> String { String(localized: "\(n) words") }
+    private var levels: [(value: Double, name: LocalizedStringKey, about: LocalizedStringKey, count: String)] {
         language == .english
-            ? [(1000, "Beginner", "Simple everyday sentences", "1,000 words"), (3000, "Intermediate", "Everyday conversation, easy books", "3,000 words"), (6000, "Upper intermediate", "News, most novels with a dictionary", "6,000 words"), (10000, "Advanced", "Novels with few unknown words", "10,000 words"), (0, "Start from nothing", "Every word is new until you mark it", "")]
+            ? [(1000, "Beginner", "Simple everyday sentences", words(1000)), (3000, "Intermediate", "Everyday conversation, easy books", words(3000)), (6000, "Upper intermediate", "News, most novels with a dictionary", words(6000)), (10000, "Advanced", "Novels with few unknown words", words(10000)), (0, "Start from nothing", "Every word is new until you mark it", "")]
             : [(1, "Beginner", "Simple everyday sentences", "A1"), (1.7, "Elementary", "Everyday conversation", "A2"), (2.4, "Intermediate", "Easy books", "B1"), (3.2, "Advanced", "Most novels with a dictionary", "B2"), (0, "Start from nothing", "Every word is new until you mark it", "")]
     }
 
@@ -331,7 +341,7 @@ struct SetupView: View {
                 Text("Reading in \(language.plainName)").font(.custom("Georgia", size: 23))
                 VStack(alignment: .leading, spacing: 4) {
                     HStack { if Device.isTouch { Text("Explain words in"); Spacer() }; ReaderPicker() }
-                    Text(missing.map { "The \($0.name) dictionary is downloaded once, \($0.megabytes), and then works offline." } ?? (pack == nil && language != .english ? "Wiktionary explains words in English, online." : "The dictionary is on this \(Device.name) and works offline."))
+                    Text(missing.map { "The \($0.name) dictionary is downloaded once, \($0.megabytes), and then works offline." } ?? (pack == nil && language != .english ? "Wiktionary explains words in English, online." : "The dictionary is on this \(Device.name) and works offline.") as LocalizedStringKey)
                         .font(.system(size: 13)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
                 }.padding(.top, 12)
                 if language == .english || pack != nil {
@@ -342,9 +352,9 @@ struct SetupView: View {
                         Button { level = l.value } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 10) {
                                 Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? theme.accent : theme.muted)
-                                VStack(alignment: .leading, spacing: 2) { Text(l.name).fontWeight(.medium); Text(l.about).font(.system(size: 13)).foregroundStyle(theme.muted) }
+                                VStack(alignment: .leading, spacing: 2) { Text(l.name).fontWeight(.medium); Text(l.about).font(.system(size: 13)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true) }.layoutPriority(1)
                                 Spacer()
-                                Text(l.count).monospacedDigit().foregroundStyle(theme.muted)
+                                Text(l.count).monospacedDigit().fixedSize().foregroundStyle(theme.muted)
                             }.padding(.horizontal, 12).padding(.vertical, 8).background(on ? theme.fill : .clear, in: .rect(cornerRadius: 9)).contentShape(.rect)
                         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                     }
@@ -364,8 +374,8 @@ struct SetupView: View {
 struct ShortcutsView: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
-    private let keys = [("← →  Space", "Turn the page"), ("Tab  ⇧Tab", "Next or previous new word"), ("1 – 5", "Set how well you know the word"), ("K   I", "Known, ignored"), ("M", "Mark the rest of the page as known"),
-                        ("T", "Translate the sentence"), ("H", "Highlight the sentence or selection"), ("B  or  ⌘D", "Bookmark"), ("S", "Read aloud, stop"), ("⌘F", "Search in the book"), ("⌘T", "Contents"), ("⌘+  ⌘−  ⌘0", "Text size"), ("Esc", "Close the word")]
+    private let keys: [(String, LocalizedStringKey)] = [(String(localized: "← →  Space"), "Turn the page"), ("Tab  ⇧Tab", "Next or previous new word"), ("1 – 5", "Set how well you know the word"), ("K   I", "Known, ignored"), ("M", "Mark the rest of the page as known"),
+                        ("T", "Translate the sentence"), ("H", "Highlight the sentence or selection"), (String(localized: "B  or  ⌘D"), "Bookmark"), ("S", "Read aloud, stop"), ("⌘F", "Search in the book"), ("⌘T", "Contents"), ("⌘+  ⌘−  ⌘0", "Text size"), ("Esc", "Close the word")]
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text("Keyboard Shortcuts").font(.custom("Georgia", size: 22)).padding(.bottom, 6)

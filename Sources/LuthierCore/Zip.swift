@@ -11,7 +11,7 @@ struct ZipArchive {
 
     init(_ source: Data) throws {
         data = Data(source)
-        let broken = Problem(errorDescription: "This file isn’t a readable EPUB.")
+        let broken = Problem(errorDescription: String(localized: "This file isn’t a readable EPUB."))
         // The directory's address is in a record at the end of the file, before an optional comment.
         guard data.count > 22,
               let end = stride(from: data.count - 22, through: max(0, data.count - 22 - 65535), by: -1).first(where: { u32($0) == 0x0605_4B50 })
@@ -30,8 +30,8 @@ struct ZipArchive {
     func contains(_ path: String) -> Bool { entries[path] != nil }
 
     func read(_ path: String) throws -> Data {
-        guard let e = entries[path] else { throw Problem(errorDescription: "The EPUB is missing \(path).") }
-        let broken = Problem(errorDescription: "The EPUB is damaged at \(path).")
+        guard let e = entries[path] else { throw Problem(errorDescription: String(localized: "The EPUB is missing \(path).")) }
+        let broken = Problem(errorDescription: String(localized: "The EPUB is damaged at \(path)."))
         guard e.offset + 30 <= data.count, e.size <= Self.limit else { throw broken }
         let start = e.offset + 30 + u16(e.offset + 26) + u16(e.offset + 28)
         guard start + e.packed <= data.count else { throw broken }

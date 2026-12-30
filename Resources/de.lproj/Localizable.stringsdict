@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Waiting for %lld files to arrive in the “%@” folder.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Warten auf %1$#@v1@ im Ordner „%2$@“.</string>
+		<key>v1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Datei</string>
+			<key>other</key>
+			<string>%lld Dateien</string>
+		</dict>
+	</dict>
+	<key>Preparing %lld cards…</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@v1@ vorbereitet …</string>
+		<key>v1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Karte wird</string>
+			<key>other</key>
+			<string>%lld Karten werden</string>
+		</dict>
+	</dict>
+	<key>%lld books, %lld words and %lld pictures were added or updated. Lute’s own data wasn’t changed.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@v1@, %2$#@v2@ und %3$#@v3@ wurden hinzugefügt oder aktualisiert. Die Daten von Lute wurden nicht verändert.</string>
+		<key>v1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Buch</string>
+			<key>other</key>
+			<string>%lld Bücher</string>
+		</dict>
+		<key>v2</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Wort</string>
+			<key>other</key>
+			<string>%lld Wörter</string>
+		</dict>
+		<key>v3</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Bild</string>
+			<key>other</key>
+			<string>%lld Bilder</string>
+		</dict>
+	</dict>
+	<key>Marks the %lld highlighted new words on this page as known (M)</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Markiert %#@v1@ auf dieser Seite als bekannt (M)</string>
+		<key>v1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>das %lld hervorgehobene neue Wort</string>
+			<key>other</key>
+			<string>die %lld hervorgehobenen neuen Wörter</string>
+		</dict>
+	</dict>
+	<key>%lld pages left in chapter</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@v1@ im Kapitel</string>
+		<key>v1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Noch %lld Seite</string>
+			<key>other</key>
+			<string>Noch %lld Seiten</string>
+		</dict>
+	</dict>
+	<key>Marked %lld words as known</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@v1@ als bekannt markiert</string>
+		<key>v1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Wort</string>
+			<key>other</key>
+			<string>%lld Wörter</string>
+		</dict>
+	</dict>
+	<key>%lld words</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@v1@</string>
+		<key>v1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Wort</string>
+			<key>other</key>
+			<string>%lld Wörter</string>
+		</dict>
+	</dict>
+	<key>%@ in all, %lld words</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Insgesamt %1$@, %2$#@v2@</string>
+		<key>v2</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Wort</string>
+			<key>other</key>
+			<string>%lld Wörter</string>
+		</dict>
+	</dict>
+	<key>Delete %lld words?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@v1@ löschen?</string>
+		<key>v1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld Wort</string>
+			<key>other</key>
+			<string>%lld Wörter</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

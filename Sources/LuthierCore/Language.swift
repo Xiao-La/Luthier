@@ -1,6 +1,15 @@
 import Foundation
 import NaturalLanguage
 
+extension Locale {
+    /// The language the interface is shown in, which may be another than that of the system.
+    public static let interface = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+}
+
+extension String {
+    public var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
 /// A language you read in, and what is different about it. As in Lute, every language has its own words, dictionaries and rules for splitting text.
 public struct Language: Hashable, Sendable, Identifiable {
     /// "fr", or "zh-Hant" where the script matters.
@@ -13,13 +22,16 @@ public struct Language: Hashable, Sendable, Identifiable {
 
     /// Those with something to say about them; any other language works by the general rules.
     public static let all: [Language] = ("en,af,sq,hy,ar,az,eu,be,bn,bs,bg,ca,zh-Hans,zh-Hant,lzh,hr,cs,da,nl,eo,et,fi,fr,gl,ka,de,el,he,hi,hu,is,id,ga,it,ja,kk,km,ko,la,lv,lt,mk,ms,nb,fa,pl,pt,ro,ru,sr,sk,sl,es,sw,sv,ta,te,th,tr,uk,ur,vi,cy"
-        .split(separator: ",").map { Language(String($0)) }).sorted { $0 == .english ? $1 != .english : $1 != .english && $0.name < $1.name }
+        .split(separator: ",").map { Language(String($0)) }).sorted { $0 == .english ? $1 != .english : $1 != .english && $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
-    public var name: String {
-        if code == "lzh" { return "Classical Chinese" }
-        if tag == "nb" { return "Norwegian" }
-        if tag == "zh" { return "Chinese" }
-        return Locale(identifier: "en").localizedString(forIdentifier: tag) ?? tag
+    /// In the language of the interface, as it stands by itself in a list.
+    public var name: String { nameInText.capitalizedFirst }
+    /// As it stands in a sentence: French writes "le chinois".
+    public var nameInText: String { code == "lzh" ? String(localized: "Classical Chinese") : name(in: .interface) }
+    private var englishName: String { code == "lzh" ? "Classical Chinese" : name(in: Locale(identifier: "en")) }
+    private func name(in locale: Locale) -> String {
+        if tag == "nb" { return locale.localizedString(forLanguageCode: "no") ?? tag }
+        return locale.localizedString(forIdentifier: tag) ?? tag
     }
 
     // MARK: How it is written
@@ -89,7 +101,7 @@ public struct Language: Hashable, Sendable, Identifiable {
         if n.contains("classical chinese") { return Language("lzh") }
         if n.contains("chinese") || n.contains("mandarin") { return Language(n.contains("traditional") ? "zh-Hant" : "zh-Hans") }
         if n == "farsi" { return Language("fa") }
-        return all.first { $0.name.lowercased() == n } ?? all.first { n.hasPrefix($0.name.lowercased()) }
+        return all.first { $0.englishName.lowercased() == n } ?? all.first { n.hasPrefix($0.englishName.lowercased()) }
     }
 
     /// Languages the system can recognise; for others the book's own word is taken.

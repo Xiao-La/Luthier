@@ -15,12 +15,12 @@ struct AppleDictionaryView: View {
 
     private func page(_ dictionary: AppleDictionary) -> String {
         var body: String
-        do { body = try dictionary.lookup(lookup.word, language: lookup.language, base: lookup.language.baseForm(of: lookup.text, in: lookup.sentence)).joined(separator: "<hr>") } catch { body = "<p>The dictionary can’t be read.</p>" }
+        do { body = try dictionary.lookup(lookup.word, language: lookup.language, base: lookup.language.baseForm(of: lookup.text, in: lookup.sentence)).joined(separator: "<hr>") } catch { body = "<p>\(String(localized: "The dictionary can’t be read."))</p>" }
         if body.isEmpty {
             func escape(_ s: String) -> String { s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") }
-            body = "<p>\(dictionary.name) has no entry for “\(escape(lookup.text))”.</p>"
+            body = "<p>\(String(localized: "\(dictionary.name) has no entry for “\(escape(lookup.text))”."))</p>"
             let parts = Tokenizer.tokens(in: lookup.word, language: lookup.language).map { Language.word(ofKey: $0.key) }
-            if parts.count > 1 { body += "<p>Look up: " + parts.map { "<a href=\"lookup:\($0)\"><u>\($0)</u></a>" }.joined(separator: " · ") + "</p>" }
+            if parts.count > 1 { body += "<p>\(String(localized: "Look up:")) " + parts.map { "<a href=\"lookup:\($0)\"><u>\($0)</u></a>" }.joined(separator: " · ") + "</p>" }
         }
         return """
         <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -184,7 +184,7 @@ enum NotedText {
     }
 
     /// Makes each translation in the page a button, as in the built-in dictionary, puts a plus behind explanations in English, and offers to add what is selected.
-    static let script = #"""
+    static let script = #"const addName = "\#(String(localized: "Add to Translation"))";"# + #"""
     (() => {
         const style = document.createElement("style")
         style.textContent = `.lu-w{cursor:pointer;border-radius:5px;padding:1px 4px;margin:0 -1px;background:rgba(128,110,80,.13);-webkit-box-decoration-break:clone}
@@ -212,9 +212,9 @@ enum NotedText {
         }
         for (const e of document.querySelectorAll(".df, .def.ddef_d, .dtText")) {
             const t = clean(e.textContent); if (!t) continue
-            const b = document.createElement("button"); b.className = "lu-b"; b.textContent = "+"; b.title = "Add to Translation"; e.append(b); button(b, t)
+            const b = document.createElement("button"); b.className = "lu-b"; b.textContent = "+"; b.title = addName; e.append(b); button(b, t)
         }
-        const add = document.createElement("button"); add.id = "lu-add"; add.textContent = "Add to Translation"; document.body.append(add)
+        const add = document.createElement("button"); add.id = "lu-add"; add.textContent = addName; document.body.append(add)
         let chosen = ""
         document.addEventListener("selectionchange", () => { const t = clean(String(getSelection())); if (t) chosen = t; setTimeout(() => add.style.display = clean(String(getSelection())) ? "block" : "none", 150) })
         for (const kind of ["mousedown", "touchstart"]) add.addEventListener(kind, v => { v.preventDefault(); if (chosen) send(chosen); chosen = ""; getSelection().removeAllRanges(); add.style.display = "none" })

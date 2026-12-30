@@ -13,13 +13,13 @@ public enum Export {
         func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
         let rows = terms.map { [$0.text, $0.translation, $0.parent, $0.status.name, $0.tags.joined(separator: ", "), $0.created.formatted(.iso8601.year().month().day())].map(q).joined(separator: ",") }
         // The mark at the start tells Excel the file is UTF-8.
-        return "\u{FEFF}" + (["Word,Translation,Base form,Status,Tags,Added"] + rows).joined(separator: "\r\n") + "\r\n"
+        return "\u{FEFF}" + ([[String(localized: "Word"), String(localized: "Translation"), String(localized: "Base form"), String(localized: "Status"), String(localized: "Tags"), String(localized: "Added")].joined(separator: ",")] + rows).joined(separator: "\r\n") + "\r\n"
     }
 
     public static func markdown(_ marks: [Mark], of book: Book) -> String {
         var out = "# \(book.title)\n" + (book.author.isEmpty ? "" : "\n\(book.author)\n")
         for m in marks where !m.isBookmark {
-            out += "\n> " + m.text.replacingOccurrences(of: "\n", with: "\n> ") + "\n\nPage \(m.page)\n" + (m.note.isEmpty ? "" : "\n\(m.note)\n")
+            out += "\n> " + m.text.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n" + String(localized: "Page \(m.page)") + "\n" + (m.note.isEmpty ? "" : "\n\(m.note)\n")
         }
         return out
     }

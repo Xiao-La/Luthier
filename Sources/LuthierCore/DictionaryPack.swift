@@ -23,9 +23,9 @@ public struct DictionaryPack: Hashable, Sendable, Identifiable {
         return all.first { $0.from.code == language.code && ($0.to == reader || $0.to.code == reader.code && reader.code != "zh") }
     }
     /// Languages that words can be explained in.
-    public static let readers: [Language] = Set(all.map(\.to)).sorted { $0.name < $1.name }
+    public static let readers: [Language] = Set(all.map(\.to)).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
 
-    public struct Broken: LocalizedError { public var errorDescription: String? { "The dictionary arrived damaged. Try again." } }
+    public struct Broken: LocalizedError { public var errorDescription: String? { String(localized: "The dictionary arrived damaged. Try again.") } }
 
     /// Turns the downloaded file into one that words can be looked up in.
     public func convert(_ file: URL, to target: URL) throws {

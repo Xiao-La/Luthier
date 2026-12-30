@@ -48,6 +48,8 @@ import WebKit
         case "settings": NSApp.mainMenu?.items.first?.submenu.map { m in m.items.firstIndex { $0.keyEquivalent == "," }.map(m.performActionForItem) }
         case "tab": if let t = NSApp.windows.first(where: { $0.toolbar?.selectedItemIdentifier != nil && $0.isVisible })?.toolbar, let i = n.first, let a = t.items[Int(i)].action { NSApp.sendAction(a, to: t.items[Int(i)].target, from: t.items[Int(i)]) }
         case "export": if let model, let store = model.store { model.export(Array(store.terms.values.filter { !$0.translation.isEmpty || $0.status.rawValue < 6 }), anki: words[1] == "anki") }
+        case "section": model?.reading = nil; model?.section = ["books": .books, "words": .words, "activity": .activity][words[1]]
+        case "show": if words[1] == "paste" { model?.pastingText = true } else { model?.showingShortcuts = true }
         case "find":
             func page(_ v: NSView) -> PageView? { v as? PageView ?? v.subviews.lazy.compactMap(page).first }
             if let v = window.contentView.flatMap(page), let t = v.page.tokens.first(where: { $0.key == words[1] }) { v.page.onHit(v.page.hit(t.range), nil) }
@@ -124,7 +126,12 @@ import LuthierCore
         case "fetch": if let l = model?.settingUp ?? model?.language, let p = Dictionaries.shared.pack(for: l) { Dictionaries.shared.fetch(p); model?.setLevel(n.first ?? 1.7, for: l); model?.settingUp = nil }
         case "home": model?.reading = nil
         case "skip": model?.settingUp = nil
-        case "section": model?.section = ["books": .books, "words": .words, "settings": .settings][words[1]]
+        case "section": model?.section = ["books": .books, "words": .words, "activity": .activity, "settings": .settings][words[1]]
+        case "show": if words[1] == "paste" { model?.pastingText = true } else { model?.showingShortcuts = true }
+        case "row":
+            // Opens a row of the list on screen, such as a page of the settings.
+            func list(_ v: UIView) -> UICollectionView? { v as? UICollectionView ?? v.subviews.lazy.compactMap(list).first }
+            if let v = list(window) { v.delegate?.collectionView?(v, didSelectItemAt: IndexPath(item: Int(n[1]), section: Int(n[0]))) }
         case "set": UserDefaults.standard.set(words.dropFirst(2).joined(separator: " "), forKey: words[1])
         default: page(in: window)?.test(words[0], n)
         }

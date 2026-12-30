@@ -34,7 +34,7 @@ struct WebDictionary: Codable, Hashable, Identifiable {
     private static let english = [
         WebDictionary(id: "cambridge", name: "Cambridge", address: "https://dictionary.cambridge.org/dictionary/english/%s"),
         WebDictionary(id: "merriam-webster", name: "Merriam-Webster", address: "https://www.merriam-webster.com/dictionary/%s"),
-        WebDictionary(id: "etymonline", name: "Etymology", address: "https://www.etymonline.com/word/%s"),
+        WebDictionary(id: "etymonline", name: String(localized: "Etymology"), address: "https://www.etymonline.com/word/%s"),
         WebDictionary(id: "hp-lexicon", name: "HP Lexicon", address: "https://www.hp-lexicon.org/?s=%s"),
     ]
 }
@@ -52,8 +52,13 @@ final class Dictionaries {
     /// The language to explain words in, where the reader chose one. Otherwise the first of the system's that isn't the one being learned.
     static let readerSetting = "explainWordsIn"
     static var chosenReader: Language? { UserDefaults.standard.string(forKey: readerSetting).flatMap { $0.isEmpty ? nil : Language($0) } }
+    /// The languages of the system, and after them the one chosen for Luthier alone: that is for its interface, and by itself says less about what someone reads best.
+    static var known: [Language] {
+        let system = CFPreferencesCopyValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String] ?? []
+        return (system + Locale.preferredLanguages).compactMap(Language.normalized)
+    }
     static func reader(of language: Language) -> Language {
-        ([chosenReader] + Locale.preferredLanguages.map(Language.normalized)).lazy.compactMap { $0 }.first { $0.code != language.code } ?? .english
+        ([chosenReader].compactMap { $0 } + known).first { $0.code != language.code } ?? .english
     }
     /// Whether explanations in Chinese make sense for this reader.
     static var readsChinese: Bool { reader(of: .english).code == "zh" }
@@ -68,7 +73,7 @@ final class Dictionaries {
 
     /// The dictionary to fetch for a language: in the reader's own, or else in another they know, or else in English.
     func pack(for language: Language) -> DictionaryPack? {
-        let known = [Self.chosenReader].compactMap { $0 } + Locale.preferredLanguages.compactMap(Language.normalized) + (language == .english ? [] : [.english])
+        let known = [Self.chosenReader].compactMap { $0 } + Self.known + (language == .english ? [] : [.english])
         // Someone who chose English, or whose first language is Chinese, has what they need for English in the built-in dictionary.
         if language == .english, Self.readsChinese || Self.chosenReader == .english { return nil }
         return known.lazy.filter { $0.code != language.code }.compactMap { DictionaryPack.explaining(language, in: $0) }.first
@@ -105,7 +110,7 @@ final class Dictionaries {
                 packs[p.id] = d
                 onPack(d)
             } catch {
-                if !Task.isCancelled { problems[p.id] = error is URLError ? "The download failed. Check the internet connection and try again." : error.localizedDescription }
+                if !Task.isCancelled { problems[p.id] = error is URLError ? String(localized: "The download failed. Check the internet connection and try again.") : error.localizedDescription }
             }
         }
     }
@@ -149,19 +154,19 @@ hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [
     /// What can be shown for a language, in the reader's order. As in Lute, every language has its own dictionaries.
     func all(for language: Language) -> [DictionarySource] {
         let english = language == .english
-        var out = mac.filter { $0.covers(language) }.map { DictionarySource(id: "mac:" + $0.id, name: $0.name, kind: .mac, note: Device.isTouch ? "Added by you" : "From the Dictionary app") }
-        if let p = pack(for: language) { out.append(DictionarySource(id: "pack", name: p.to.plainName, kind: .pack, note: "\(p.name), " + (packs[p.id] == nil ? "\(p.megabytes) to download" : "works offline"))) }
+        var out = mac.filter { $0.covers(language) }.map { DictionarySource(id: "mac:" + $0.id, name: $0.name, kind: .mac, note: Device.isTouch ? String(localized: "Added by you") : String(localized: "From the Dictionary app")) }
+        if let p = pack(for: language) { out.append(DictionarySource(id: "pack", name: p.to.plainTitle, kind: .pack, note: (packs[p.id] == nil ? String(localized: "\(p.name), \(p.megabytes) to download") : String(localized: "\(p.name), works offline")).capitalizedFirst)) }
         if english {
-            if BuiltInDictionary.shared != nil { out.append(DictionarySource(id: "built-in", name: "Built-in", kind: .builtIn, note: Self.readsChinese ? "Chinese and English, works offline" : "Explains in English, works offline")) }
-            if Self.readsChinese { out.append(DictionarySource(id: "youdao", name: "Youdao", kind: .youdao, note: "Chinese, online")) }
+            if BuiltInDictionary.shared != nil { out.append(DictionarySource(id: "built-in", name: String(localized: "Built-in"), kind: .builtIn, note: Self.readsChinese ? String(localized: "Chinese and English, works offline") : String(localized: "Explains in English, works offline"))) }
+            if Self.readsChinese { out.append(DictionarySource(id: "youdao", name: String(localized: "Youdao"), kind: .youdao, note: String(localized: "Chinese, online"))) }
         }
-        out.append(DictionarySource(id: "wiktionary", name: "Wiktionary", kind: .wiktionary, note: "Explains in English, online"))
+        out.append(DictionarySource(id: "wiktionary", name: "Wiktionary", kind: .wiktionary, note: String(localized: "Explains in English, online")))
         #if !os(macOS)
-        out.append(DictionarySource(id: "system", name: "Apple", kind: .system, note: "The dictionaries in \(Device.system), offline"))
+        out.append(DictionarySource(id: "system", name: "Apple", kind: .system, note: String(localized: "The dictionaries in \(Device.system), offline")))
         #endif
-        out.append(DictionarySource(id: "pictures", name: "Pictures", kind: .pictures, note: "Image search, online"))
+        out.append(DictionarySource(id: "pictures", name: String(localized: "Pictures"), kind: .pictures, note: String(localized: "Image search, online")))
         out += web.filter { $0.language == language.code }.map { DictionarySource(id: "web:" + $0.id, name: $0.name, kind: .web($0.id), note: URL(string: $0.address.replacingOccurrences(of: "%s", with: ""))?.host() ?? "") }
-        out.append(DictionarySource(id: "sentences", name: "Sentences", kind: .sentences, note: "From your own books"))
+        out.append(DictionarySource(id: "sentences", name: String(localized: "Sentences"), kind: .sentences, note: String(localized: "From your own books")))
         let place = Dictionary((order[language.code] ?? []).enumerated().map { ($1, $0) }, uniquingKeysWith: min)
         let ranked: [(Int, DictionarySource)] = out.enumerated().map { n, s in (place[s.id] ?? 1000 + n, s) }
         return ranked.sorted { $0.0 < $1.0 }.map { $0.1 }
@@ -201,7 +206,7 @@ hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let files = FileManager.default, target = Self.folder.appending(path: url.lastPathComponent)
         guard url.pathExtension == "dictionary", files.isReadableFile(atPath: AppleDictionary(url).resources.appending(path: "KeyText.data").path)
-        else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "This isn’t a dictionary that Luthier can read."]) }
+        else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: String(localized: "This isn’t a dictionary that Luthier can read.")]) }
         try files.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         guard !files.fileExists(atPath: target.path) else { return reload() }
         try files.copyItem(at: url, to: target)
@@ -211,13 +216,15 @@ hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [
 
 extension DictionaryPack {
     /// "French to Chinese"
-    var name: String { "\(from.plainName) to \(to.plainName)" }
+    var name: String { String(localized: "\(from.plainName) to \(to.plainName)") }
     var megabytes: String { max(1, Int((Double(size) / 1e6).rounded())).formatted() + " MB" }
 }
 
 extension Language {
     /// "Chinese", where the script needn't be said.
-    var plainName: String { tag == "zh-Hans" || tag == "zh" ? "Chinese" : tag == "zh-Hant" ? "Traditional Chinese" : name }
+    var plainName: String { tag == "zh-Hans" || tag == "zh" ? Language("zh").nameInText : tag == "zh-Hant" ? String(localized: "Traditional Chinese") : nameInText }
+    /// The same where it stands by itself.
+    var plainTitle: String { plainName.capitalizedFirst }
 }
 
 private final class DownloadProgress: NSObject, URLSessionTaskDelegate {

@@ -210,7 +210,7 @@ struct ReaderView: View {
             }.padding(.horizontal, 12)
     }
 
-    private func tool(_ p: Popover, _ name: String, _ icon: String, _ key: KeyEquivalent?, @ViewBuilder content: @escaping () -> some View) -> some View {
+    private func tool(_ p: Popover, _ name: LocalizedStringKey, _ icon: String, _ key: KeyEquivalent?, @ViewBuilder content: @escaping () -> some View) -> some View {
         Button { popover = popover == p ? nil : p } label: { Label(name, systemImage: icon) }.help(name)
             .keyboardShortcut(key.map { KeyboardShortcut($0) })
             .popover(isPresented: Binding(get: { popover == p }, set: { if !$0, popover == p { popover = nil } }), arrowEdge: .bottom) { content().themedPopover(theme) }
@@ -236,13 +236,13 @@ struct ReaderView: View {
     private var now: Screen? { cache.size.map(screen(in:)) }
 
     private func left(_ s: Screen) -> String {
-        let percent = Int((Double(book.page) / Double(max(1, book.pageCount)) * 100).rounded())
+        let share = percent(Int((Double(book.page) / Double(max(1, book.pageCount)) * 100).rounded()))
         let end = NSMaxRange(s.visible), words = s.allTokens.reduce(0) { $0 + ($1.range.location >= end ? 1 : 0) }
-        if narrow { return "\(percent)%" }
-        if s.isLastInSection { return s.section.last >= book.pageCount ? "End of book" : "Last page of chapter" }
+        if narrow { return share }
+        if s.isLastInSection { return s.section.last >= book.pageCount ? String(localized: "End of book") : String(localized: "Last page of chapter") }
         let turns = (s.layout.columns.count - 1 - s.first) / s.layout.type.columns
-        if let speed { return "\(max(1, Int((Double(words) / speed).rounded()))) min left in chapter  ·  \(percent)%" }
-        return "\(turns) \(turns == 1 ? "page" : "pages") left in chapter  ·  \(percent)%"
+        if let speed { return String(localized: "\(max(1, Int((Double(words) / speed).rounded()))) min left in chapter") + "  ·  " + share }
+        return String(localized: "\(turns) pages left in chapter") + "  ·  " + share
     }
 
     private func rest(_ s: Screen) -> Set<String> { Set(zip(s.tokens, s.terms).filter { $1 == nil && !names.contains($0.key) }.map { t, _ in t.key }) }
@@ -271,7 +271,7 @@ struct ReaderView: View {
     @ViewBuilder private var undoBar: some View {
         if let words = undo {
             HStack(spacing: 14) {
-                Text("Marked \(words.count) \(words.count == 1 ? "word" : "words") as known")
+                Text("Marked \(words.count) words as known")
                 Button("Undo") { model.perform { try $0.delete(terms: words) }; undo = nil }.buttonStyle(.plain).fontWeight(.semibold)
             }
             .font(.system(size: 14)).foregroundStyle(theme.onAccent).padding(.horizontal, 18).padding(.vertical, 10)
