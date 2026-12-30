@@ -106,7 +106,7 @@ extension Store {
 
     /// Adds a book that was read in on another device, at the place it was left there.
     func add(_ c: SyncBook, _ r: SyncSnapshot.BookRow) throws {
-        guard c.id == r.id, c.pages.count == r.pages, c.spans.count == c.pages.count, c.chapterPages.count == c.chapterTitles.count, c.wordList.count == c.wordCounts.count, c.imageNames.count == c.images.count else { throw DatabaseError(message: "“\(r.title)” in the sync folder is damaged.") }
+        guard c.id == r.id, c.pages.count == r.pages, c.spans.count == c.pages.count, c.chapterPages.count == c.chapterTitles.count, c.wordList.count == c.wordCounts.count, c.imageNames.count == c.images.count else { throw DatabaseError(message: String(localized: "“\(r.title)” in the sync folder is damaged.")) }
         var b = Book(title: r.title)
         b.id = r.id; b.author = r.author; b.source = c.source; b.added = Date(timeIntervalSince1970: c.added); b.language = Language(c.language)
         b.pageCount = c.pages.count; b.wordCount = c.words; b.archived = r.archived; b.updated = Date(timeIntervalSince1970: r.updated)
@@ -248,7 +248,7 @@ public struct SyncFolder: Sendable {
     public static func hash(_ data: Data) -> String { SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined() }
 
     private static func file(_ kind: String, _ id: String) throws -> String {
-        guard !id.isEmpty, id.count < 100, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { throw DatabaseError(message: "The sync folder has a file with an unusual name.") }
+        guard !id.isEmpty, id.count < 100, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { throw DatabaseError(message: String(localized: "The sync folder has a file with an unusual name.")) }
         return "\(kind)-\(id).luthier"
     }
 
@@ -308,7 +308,7 @@ public struct SyncFolder: Sendable {
     private struct Version: Decodable { var version: Int }
     func snapshot(_ id: String) throws -> SyncSnapshot {
         let data = try (read("device", id) as NSData).decompressed(using: .zlib) as Data
-        guard try PropertyListDecoder().decode(Version.self, from: data).version <= SyncSnapshot.version else { throw DatabaseError(message: "Another device has a newer Luthier. Update this one to sync with it.") }
+        guard try PropertyListDecoder().decode(Version.self, from: data).version <= SyncSnapshot.version else { throw DatabaseError(message: String(localized: "Another device has a newer Luthier. Update this one to sync with it.")) }
         return try PropertyListDecoder().decode(SyncSnapshot.self, from: data)
     }
     @discardableResult func write(_ s: SyncSnapshot) throws -> Stamp? {

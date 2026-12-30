@@ -3,7 +3,10 @@ import SwiftUI
 
 /// Contents, bookmarks and highlights of the open book.
 struct MarksView: View {
-    enum Tab: String, CaseIterable { case contents = "Contents", bookmarks = "Bookmarks", highlights = "Highlights" }
+    enum Tab: CaseIterable {
+        case contents, bookmarks, highlights
+        var name: LocalizedStringKey { switch self { case .contents: "Contents"; case .bookmarks: "Bookmarks"; case .highlights: "Highlights" } }
+    }
     let book: Book, go: (Int, Int) -> Void
     /// The page slider, where the bar has no room for it.
     var slider: AnyView?
@@ -14,7 +17,7 @@ struct MarksView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let slider { slider.padding(.horizontal, 16).padding(.top, 22) }
-            Picker("Show", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().padding(12)
+            Picker("Show", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden().padding(12)
             theme.line.frame(height: 1)
             switch tab {
             case .contents: contents
@@ -45,7 +48,7 @@ struct MarksView: View {
         }
     }
 
-    private func note(_ s: String) -> some View { Text(s).foregroundStyle(theme.muted).padding(12).frame(maxWidth: .infinity, alignment: .leading) }
+    private func note(_ s: LocalizedStringKey) -> some View { Text(s).foregroundStyle(theme.muted).padding(12).frame(maxWidth: .infinity, alignment: .leading) }
 
     private var bookmarks: some View {
         let marks = (model.store?.marks(in: book.id) ?? []).filter(\.isBookmark)
@@ -119,7 +122,7 @@ struct SearchView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.muted)
                 TextField("Search in this book", text: $words).textFieldStyle(.plain).focused($focused).onSubmit { if let m = found.first { open(m) } }
-                if !words.isEmpty, !found.isEmpty || searched == words { Text(found.count == 200 ? "200+" : "\(found.count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.muted) }
+                if !words.isEmpty, !found.isEmpty || searched == words { Text(verbatim: found.count == 200 ? "200+" : "\(found.count)").font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.muted) }
             }.font(.system(size: 14)).padding(14)
             theme.line.frame(height: 1)
             ScrollView {

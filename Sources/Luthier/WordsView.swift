@@ -98,7 +98,7 @@ struct WordsView: View {
         .alert("Delete \(deleting?.count ?? 0) words?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { keys in
             Button("Delete", role: .destructive) { model.perform { try $0.delete(terms: Array(keys)) }; selection = [] }
         } message: { _ in Text("Their translations and tags are lost, and the words count as new again.") }
-        .navigationTitle(Device.isTouch ? bookTitle ?? "Words" : "Words")
+        .navigationTitle(Device.isTouch ? bookTitle ?? String(localized: "Words") : String(localized: "Words"))
         .searchable(text: $search, prompt: "Search")
         .toolbar {
             ToolbarItem {
@@ -163,7 +163,7 @@ struct WordsView: View {
             TableColumn("Status", value: \.rank) { r in
                 HStack(spacing: 7) {
                     Circle().fill(r.isNew ? theme.barUnknown : theme.color(r.term.status)).frame(width: 9, height: 9)
-                    Text(r.isNew ? "New" : r.term.status.name)
+                    Text(r.isNew ? String(localized: "New") : r.term.status.name)
                 }
             }.width(min: 90, ideal: 110)
             TableColumn("Tags") { Text($0.term.tags.joined(separator: ", ")).foregroundStyle(theme.muted) }.width(min: 60, ideal: 110)
@@ -178,14 +178,14 @@ struct WordsView: View {
     private var list: some View {
         List(selection: $selection) {
             if let bookTitle {
-                Text("\(bookTitle)  ·  \(rows.count.formatted()) words").font(.system(size: 13)).foregroundStyle(theme.muted).lineLimit(2)
+                Text(bookTitle + "  ·  " + String(localized: "\(rows.count) words")).font(.system(size: 13)).foregroundStyle(theme.muted).lineLimit(2)
                     .listRowBackground(theme.paper).listRowSeparator(.hidden).selectionDisabled()
             }
             ForEach(rows) { r in
             let t = r.term
             Button { open(t.key) } label: {
                 HStack(spacing: 12) {
-                    Circle().fill(r.isNew ? theme.barUnknown : theme.color(t.status)).frame(width: 10, height: 10).accessibilityLabel(r.isNew ? "New" : t.status.name)
+                    Circle().fill(r.isNew ? theme.barUnknown : theme.color(t.status)).frame(width: 10, height: 10).accessibilityLabel(r.isNew ? String(localized: "New") : t.status.name)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(t.text).font(.custom("Georgia", size: 17))
@@ -194,7 +194,7 @@ struct WordsView: View {
                         if !t.translation.isEmpty { Text(t.translation.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 14)).foregroundStyle(theme.muted).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
-                    if r.count > 0 { Text("\(r.count.formatted())×").font(.system(size: 14)).monospacedDigit().foregroundStyle(theme.muted).accessibilityLabel("Occurs \(r.count) times") }
+                    if r.count > 0 { Text(verbatim: "\(r.count.formatted())×").font(.system(size: 14)).monospacedDigit().foregroundStyle(theme.muted).accessibilityLabel("Occurs \(r.count) times") }
                 }.contentShape(.rect)
             }
             .buttonStyle(.plain).listRowBackground(theme.paper).listRowSeparatorTint(theme.line)

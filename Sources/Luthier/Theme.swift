@@ -8,6 +8,7 @@ struct Theme: Equatable {
         var id: Self { self }
         var theme: Theme { switch self { case .paper: .paper; case .white: .white; case .night: .night; case .black: .black } }
         var isDark: Bool { theme.dark }
+        var title: LocalizedStringKey { switch self { case .paper: "Paper"; case .white: "White"; case .night: "Night"; case .black: "Black" } }
     }
 
     var paper, ink, muted, surface, accent, onAccent: Color
@@ -132,7 +133,7 @@ private struct NarrowKey: EnvironmentKey { static let defaultValue = false }
 
 /// A round button with a symbol.
 struct IconButton: View {
-    let name: String, icon: String
+    let name: LocalizedStringKey, icon: String
     var active = false
     let action: () -> Void
     @Environment(\.theme) private var theme

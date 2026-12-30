@@ -19,7 +19,7 @@ public enum BookImport {
             cover = epub.cover
         } else {
             guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16) ?? String(data: data, encoding: .windowsCP1252)
-            else { throw Problem(errorDescription: "The text encoding isn’t recognised.") }
+            else { throw Problem(errorDescription: String(localized: "The text encoding isn’t recognised.")) }
             paragraphs = Self.paragraphs(plain: text)
         }
         book.source = url.lastPathComponent
@@ -27,7 +27,7 @@ public enum BookImport {
         let sample = paragraphs.dropFirst(paragraphs.count / 3).prefix(60).joined(separator: "\n")
         book.language = Language.detect(sample.isEmpty ? paragraphs.joined(separator: "\n") : sample, declared: declared)
         let pages = paginate(paragraphs, language: book.language)
-        guard !pages.isEmpty else { throw Problem(errorDescription: "There is no text in this file.") }
+        guard !pages.isEmpty else { throw Problem(errorDescription: String(localized: "There is no text in this file.")) }
         return ImportedBook(book: book, pages: pages, images: images, cover: cover)
     }
 
@@ -80,7 +80,7 @@ struct Epub {
         let zip = try ZipArchive(data)
         let container = Elements(try zip.read("META-INF/container.xml")).all
         guard let root = container.first(where: { $0.name == "rootfile" })?.attributes["full-path"]
-        else { throw BookImport.Problem(errorDescription: "The EPUB doesn’t say where its contents are.") }
+        else { throw BookImport.Problem(errorDescription: String(localized: "The EPUB doesn’t say where its contents are.")) }
         let package = Elements(try zip.read(root)).all
         title = package.first { $0.name == "title" }?.text ?? ""
         author = package.filter { $0.name == "creator" }.map(\.text).joined(separator: ", ")
@@ -90,7 +90,7 @@ struct Epub {
             if let id = item.attributes["id"], let href = item.attributes["href"] { files[id] = href }
         }
         let folder = (root as NSString).deletingLastPathComponent
-        if zip.contains("META-INF/rights.xml") { throw BookImport.Problem(errorDescription: "This book is copy-protected, so only the shop’s own app can open it.") }
+        if zip.contains("META-INF/rights.xml") { throw BookImport.Problem(errorDescription: String(localized: "This book is copy-protected, so only the shop’s own app can open it.")) }
         let coverID = package.first { $0.name == "meta" && $0.attributes["name"] == "cover" }?.attributes["content"]
         if let item = package.first(where: { $0.name == "item" && ($0.attributes["properties"]?.contains("cover-image") == true || ($0.attributes["id"] == coverID && coverID != nil)) }),
            item.attributes["media-type"]?.hasPrefix("image/") == true, let href = item.attributes["href"] {
@@ -110,7 +110,7 @@ struct Epub {
             guard zip.contains(path) else { continue }
             let bytes = try zip.read(path)
             guard let html = String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .utf16) else {
-                throw BookImport.Problem(errorDescription: "The text is protected or damaged, so it can’t be read.")
+                throw BookImport.Problem(errorDescription: String(localized: "The text is protected or damaged, so it can’t be read."))
             }
             let here = (path as NSString).deletingLastPathComponent
             paragraphs += Self.titled(HTMLText.paragraphs(html, italics: italics, bolds: bolds) { src in

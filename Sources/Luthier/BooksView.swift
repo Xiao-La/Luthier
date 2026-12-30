@@ -5,6 +5,9 @@ struct BooksView: View {
     enum Order: String, CaseIterable, Identifiable {
         case title = "Title", recent = "Recently Read", shortest = "Shortest First", longest = "Longest First", easiest = "Fewest Unknown Words"
         var id: Self { self }
+        var name: LocalizedStringKey {
+            switch self { case .title: "Title"; case .recent: "Recently Read"; case .shortest: "Shortest First"; case .longest: "Longest First"; case .easiest: "Fewest Unknown Words" }
+        }
     }
 
     @Environment(AppModel.self) private var model
@@ -56,7 +59,7 @@ struct BooksView: View {
                             Label("Covers", systemImage: "square.grid.2x2").tag(true)
                         }.pickerStyle(.inline)
                     }
-                    Picker("Sort By", selection: $order) { ForEach(Order.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.inline)
+                    Picker("Sort By", selection: $order) { ForEach(Order.allCases) { Text($0.name).tag($0) } }.pickerStyle(.inline)
                     Divider()
                     Toggle("Show Archived", isOn: $showingArchived)
                 } label: { Label(Device.isTouch ? "View and Sort" : "Sort", systemImage: "line.3.horizontal.decrease") }
@@ -81,7 +84,7 @@ struct BooksView: View {
         }
         .alert("Delete “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { book in
             Button("Delete", role: .destructive) { model.perform { try $0.delete(book: book.id) } }
-        } message: { _ in Text("The book and your place in it are removed from Luthier\(model.sync?.folderName == nil ? "" : " on all devices that sync"). Words you saved stay, and so does the original file.") }
+        } message: { _ in Text(model.sync?.folderName == nil ? "The book and your place in it are removed from Luthier. Words you saved stay, and so does the original file." : "The book and your place in it are removed from Luthier on all devices that sync. Words you saved stay, and so does the original file.") }
         .sheet(item: $editing) { BookEditor(book: $0) }
     }
 
@@ -97,7 +100,7 @@ struct BooksView: View {
             ViewThatFits(in: .horizontal) { HStack(spacing: 10) { row }; VStack(spacing: 10) { row } }.padding(.top, 8)
             if let sync = model.sync {
                 if sync.folderName == nil { ChooseSyncFolder("Sync with Another Device…").buttonStyle(.plain).foregroundStyle(theme.muted).font(.system(size: 14)).padding(.top, 6) }
-                else { Text(sync.activity ?? sync.problem ?? (sync.last == nil || sync.missing > 0 ? "Fetching your books…" : "Sync is on.")).foregroundStyle(theme.muted).font(.system(size: 14)).multilineTextAlignment(.center).frame(maxWidth: 340).padding(.top, 6) }
+                else { Text(sync.activity ?? sync.problem ?? (sync.last == nil || sync.missing > 0 ? String(localized: "Fetching your books…") : String(localized: "Sync is on."))).foregroundStyle(theme.muted).font(.system(size: 14)).multilineTextAlignment(.center).frame(maxWidth: 340).padding(.top, 6) }
             }
         }
     }
@@ -182,10 +185,10 @@ private struct BookRow: View {
 
     private var details: String {
         var parts: [String] = []
-        if book.finished { parts.append("Finished") } else if book.page > 1 { parts.append("Page \(book.page) of \(book.pageCount)") }
+        if book.finished { parts.append(String(localized: "Finished")) } else if book.page > 1 { parts.append(String(localized: "Page \(book.page) of \(book.pageCount)")) }
         // A phone has room for one line.
-        if !narrow || book.lastRead == nil { parts.append("\(book.wordCount.formatted()) words") }
-        if let d = book.lastRead { parts.append(d.timeIntervalSinceNow > -60 ? "Read just now" : "Read \(d.formatted(.relative(presentation: .named)))") }
+        if !narrow || book.lastRead == nil { parts.append(String(localized: "\(book.wordCount) words")) }
+        if let d = book.lastRead { parts.append(d.timeIntervalSinceNow > -60 ? String(localized: "Read just now") : String(localized: "Read \(d.formatted(.relative(presentation: .named)))")) }
         return parts.joined(separator: "  ·  ")
     }
 
@@ -240,7 +243,7 @@ private struct BookTile: View {
             VStack(alignment: .leading, spacing: 7) {
                 CoverView(book: book)
                 Text(book.title).font(.custom("Georgia", size: 14)).foregroundStyle(theme.ink).lineLimit(2).multilineTextAlignment(.leading).padding(.top, 3)
-                Text(book.finished ? "Finished" : book.page > 1 ? "\(Int(Double(book.page) / Double(max(1, book.pageCount)) * 100))%" : "\(book.wordCount.formatted()) words").font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.muted)
+                Text(book.finished ? String(localized: "Finished") : book.page > 1 ? percent(Int(Double(book.page) / Double(max(1, book.pageCount)) * 100)) : String(localized: "\(book.wordCount) words")).font(.system(size: 12)).monospacedDigit().foregroundStyle(theme.muted)
                 if let store = model.store { CoverageBar(coverage: store.coverage(of: book.id)).frame(height: 6) }
             }.contentShape(.rect)
         }.buttonStyle(OpensBook()).contextMenu { BookActions(book: book, delete: delete, edit: edit) }
@@ -274,7 +277,7 @@ struct CoverageBar: View {
     @Environment(\.theme) private var theme
     var body: some View {
         let parts = [(coverage.unknown, theme.barUnknown)] + zip(coverage.learning, Status.learning).map { ($0, theme.color($1)) } + [(coverage.known, theme.barKnown)]
-        let known = coverage.total == 0 ? "" : (1 - coverage.unknownShare).formatted(.percent.precision(.fractionLength(0))) + " of the words are familiar"
+        let known = coverage.total == 0 ? "" : String(localized: "\((1 - coverage.unknownShare).formatted(.percent.precision(.fractionLength(0)))) of the words are familiar")
         GeometryReader { g in
             HStack(spacing: 0) {
                 ForEach(parts.indices, id: \.self) { i in

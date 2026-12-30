@@ -18,7 +18,7 @@ public final class AppleDictionary: @unchecked Sendable {
     public private(set) lazy var name: String = {
         let short = ["net.placeless.dictionary.ccald": "Collins", "com.apple.dictionary.zh_CN-en.OCD": "Oxford Chinese", "com.apple.dictionary.NOAD": "Oxford American",
                      "com.apple.dictionary.ODE": "Oxford English", "com.apple.dictionary.OAWT": "Oxford Thesaurus", "com.apple.dictionary.OTE": "Oxford Thesaurus"]
-        return short[id] ?? info?.CFBundleDisplayName ?? info?.CFBundleName ?? "Dictionary"
+        return short[id] ?? info?.CFBundleDisplayName ?? info?.CFBundleName ?? String(localized: "Dictionary")
     }()
     /// Languages whose words it lists; empty if it doesn't say and isn't English. Dictionaries that don't say are opened to find out.
     public private(set) lazy var languages: Set<String> = {

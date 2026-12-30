@@ -204,7 +204,7 @@ final class PageView: NSView {
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
-    override func accessibilityLabel() -> String? { "Page" }
+    override func accessibilityLabel() -> String? { String(localized: "Page") }
     override func accessibilityValue() -> Any? { page.visibleText }
 }
 #else
@@ -240,7 +240,7 @@ final class PageView: UIView {
         isOpaque = false
         contentMode = .redraw
         isAccessibilityElement = true
-        accessibilityLabel = "Page"
+        accessibilityLabel = String(localized: "Page")
         accessibilityTraits = [.staticText, .causesPageTurn]
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
         hold.minimumPressDuration = 0.3

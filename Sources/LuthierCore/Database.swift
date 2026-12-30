@@ -24,7 +24,7 @@ public final class Database {
 
     deinit { sqlite3_close(handle) }
 
-    private var error: String { handle.map { String(cString: sqlite3_errmsg($0)) } ?? "Can’t open the database." }
+    private var error: String { handle.map { String(cString: sqlite3_errmsg($0)) } ?? String(localized: "Can’t open the database.") }
 
     public struct Row {
         fileprivate let statement: OpaquePointer?

@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// "42%", as the interface language writes it.
+func percent(_ n: Int) -> String { (Double(n) / 100).formatted(.percent.precision(.fractionLength(0))) }
+
 /// Words and sizes that differ between a Mac, an iPad and an iPhone.
 @MainActor enum Device {
     #if os(macOS)
@@ -9,7 +12,7 @@ import SwiftUI
     static let system = name == "iPhone" ? "iOS" : "iPadOS"
     #endif
     /// Where the system keeps its voices; it was renamed in version 26.
-    static var spokenContent: String { if #available(macOS 26, iOS 26, *) { "Read & Speak" } else { "Spoken Content" } }
+    static var spokenContent: String { if #available(macOS 26, iOS 26, *) { String(localized: "Read & Speak") } else { String(localized: "Spoken Content") } }
 }
 
 extension View {
@@ -47,7 +50,7 @@ extension View {
     }
 
     /// Forms with a title bar, which a sheet on a Mac has by itself.
-    @ViewBuilder func formSheet(_ title: String, width: CGFloat) -> some View {
+    @ViewBuilder func formSheet(_ title: LocalizedStringKey, width: CGFloat) -> some View {
         #if os(macOS)
         frame(width: width)
         #else
@@ -58,9 +61,9 @@ extension View {
 
 /// A line to write in, in a form. On a Mac the field brings its own label.
 struct FormField: View {
-    let name: String
+    let name: LocalizedStringKey
     @Binding var text: String
-    init(_ name: String, text: Binding<String>) { self.name = name; _text = text }
+    init(_ name: LocalizedStringKey, text: Binding<String>) { self.name = name; _text = text }
     var body: some View {
         #if os(macOS)
         TextField(name, text: $text)
@@ -73,7 +76,7 @@ struct FormField: View {
 #if !os(macOS)
 /// A form on the colour of the page.
 private struct FormSheet<Content: View>: View {
-    let content: Content, title: String
+    let content: Content, title: LocalizedStringKey
     @Environment(\.theme) private var theme
     var body: some View {
         NavigationStack {

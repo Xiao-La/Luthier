@@ -15,7 +15,7 @@ import UniformTypeIdentifiers
     private(set) var fetching: (done: Int, total: Int)?
     /// By book, the newest place on another device.
     private(set) var places: [String: SyncPlace] = [:]
-    var activity: String? { fetching.map { "Fetching from your other devices: \($0.done) of \($0.total)" } }
+    var activity: String? { fetching.map { String(localized: "Fetching from your other devices: \($0.done) of \($0.total)") } }
     @ObservationIgnored var onRename: ([String: String]) -> Void = { _ in }
 
     @ObservationIgnored private let store: Store
@@ -76,7 +76,7 @@ import UniformTypeIdentifiers
             // Kept, as the disk or account it is on may come back.
             chosen = nil; syncer = nil
             folderName = folderName ?? "Luthier"
-            problem = "The sync folder can’t be opened. If it was moved or deleted, stop syncing and choose it again."
+            problem = String(localized: "The sync folder can’t be opened. If it was moved or deleted, stop syncing and choose it again.")
         }
         if loop == nil { loop = Task { [weak self] in
             while !Task.isCancelled {
@@ -114,7 +114,7 @@ import UniformTypeIdentifiers
             for (old, new) in r.renamed { if let p = places.removeValue(forKey: old) { places[new] = p } }
             places.merge(r.places) { $0.moved > $1.moved ? $0 : $1 }
             missing = r.missing; problem = r.problem; last = .now
-        } catch { if self.chosen == chosen { problem = "The sync folder can’t be reached. \(error.localizedDescription)" } }
+        } catch { if self.chosen == chosen { problem = String(localized: "The sync folder can’t be reached. \(error.localizedDescription)") } }
     }
 
     /// As the app leaves the screen, so that the next device has the last page.
@@ -158,10 +158,10 @@ struct SyncWithApp: ViewModifier {
 
 /// Lets a folder be chosen, and starts syncing through it.
 struct ChooseSyncFolder: View {
-    let title: String
+    let title: LocalizedStringKey
     @Environment(AppModel.self) private var model
     @State private var choosing = false
-    init(_ title: String = "Choose Folder…") { self.title = title }
+    init(_ title: LocalizedStringKey = "Choose Folder…") { self.title = title }
     var body: some View {
         Button(title) { choosing = true }
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { if case .success(let url) = $0 { model.sync?.choose(url) } }
@@ -178,8 +178,8 @@ struct SyncSettings: View {
             Text("Sync").font(.headline)
             if let sync = model.sync {
                 if let folder = sync.folderName {
-                    text(sync.problem ?? status(sync, folder))
-                    if Device.isTouch == false, sync.problem == nil { text("On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder\(sync.isInCloud ? ", “\(folder)” in iCloud Drive" : "").") }
+                    Text(sync.problem ?? status(sync, folder)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if Device.isTouch == false, sync.problem == nil { text(sync.isInCloud ? "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder, “\(folder)” in iCloud Drive." : "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder.") }
                     HStack(spacing: 10) {
                         Button("Sync Now") { Task { await sync.sync() } }.pillOnTouch().disabled(sync.isRunning)
                         Button("Stop Syncing…") { stopping = true }.pillOnTouch()
@@ -187,7 +187,7 @@ struct SyncSettings: View {
                 } else {
                     text("Keeps your books, your place in them, and your words the same on your Mac, iPad and iPhone, through a folder in iCloud Drive.")
                     if Device.isTouch { text("Tap Choose Folder, go to Browse, then iCloud Drive, and open the “Luthier” folder there. If no other device has made one yet, open iCloud Drive itself.") }
-                    if let problem = sync.problem { text(problem) }
+                    if let problem = sync.problem { Text(problem).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                     HStack(spacing: 10) {
                         if let drive = LibrarySync.iCloudDrive {
                             Button("Use iCloud Drive") { sync.choose(drive) }
@@ -204,10 +204,10 @@ struct SyncSettings: View {
     }
 
     private func status(_ sync: LibrarySync, _ folder: String) -> String {
-        if let f = sync.fetching { return "Fetching \(f.done) of \(f.total) files from the “\(folder)” folder…" }
-        if sync.missing > 0 { return "Waiting for \(sync.missing) \(sync.missing == 1 ? "file" : "files") to arrive in the “\(folder)” folder." }
-        guard let last = sync.last else { return "Syncing through the “\(folder)” folder…" }
-        return "On, through the “\(folder)” folder. Last synced \(last.timeIntervalSinceNow > -60 ? "just now" : "at \(last.formatted(date: .omitted, time: .shortened))")."
+        if let f = sync.fetching { return String(localized: "Fetching \(f.done) of \(f.total) files from the “\(folder)” folder…") }
+        if sync.missing > 0 { return String(localized: "Waiting for \(sync.missing) files to arrive in the “\(folder)” folder.") }
+        guard let last = sync.last else { return String(localized: "Syncing through the “\(folder)” folder…") }
+        return last.timeIntervalSinceNow > -60 ? String(localized: "On, through the “\(folder)” folder. Last synced just now.") : String(localized: "On, through the “\(folder)” folder. Last synced at \(last.formatted(date: .omitted, time: .shortened)).")
     }
-    private func text(_ s: String) -> some View { Text(s).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+    private func text(_ s: LocalizedStringKey) -> some View { Text(s).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
 }

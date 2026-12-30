@@ -70,7 +70,7 @@ final class AppModel {
     struct Message: Identifiable { let id = UUID(); let title: String; let text: String }
 
     init() {
-        do { store = try Store() } catch { message = Message(title: "Luthier can’t open its library", text: error.localizedDescription) }
+        do { store = try Store() } catch { message = Message(title: String(localized: "Luthier can’t open its library"), text: error.localizedDescription) }
         _ = Dictionaries.shared
         Dictionaries.shared.onPack = { [weak self] in self?.use($0) }
         Task { [weak self] in
@@ -99,12 +99,12 @@ final class AppModel {
     /// Runs a change to the library and reports it if it fails, so nothing is lost silently.
     func perform(_ change: (Store) throws -> Void) {
         guard let store else { return }
-        do { try change(store) } catch { message = Message(title: "That couldn’t be saved", text: error.localizedDescription) }
+        do { try change(store) } catch { message = Message(title: String(localized: "That couldn’t be saved"), text: error.localizedDescription) }
     }
 
     func add(_ urls: [URL]) {
         guard !urls.isEmpty, busy == nil else { return }
-        busy = "Adding…"
+        busy = String(localized: "Adding…")
         Task {
             var problems: [String] = []
             for url in urls {
@@ -112,7 +112,7 @@ final class AppModel {
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 do {
                     let book = try await Task.detached { try BookImport.read(url) }.value
-                    if store?.books.contains(where: { $0.title == book.book.title && $0.wordCount == book.book.wordCount }) == true { problems.append("“\(book.book.title)” is already in your library."); continue }
+                    if store?.books.contains(where: { $0.title == book.book.title && $0.wordCount == book.book.wordCount }) == true { problems.append(String(localized: "“\(book.book.title)” is already in your library.")); continue }
                     try store?.add(book)
                     // Opened from elsewhere while another book is being read.
                     if reading != nil { reading = book.book.id }
@@ -120,7 +120,7 @@ final class AppModel {
             }
             busy = nil
             section = .books
-            if !problems.isEmpty { message = Message(title: urls.count > 1 ? "Some books weren’t added" : "The book wasn’t added", text: problems.joined(separator: "\n")) } else { askLevel() }
+            if !problems.isEmpty { message = Message(title: urls.count > 1 ? String(localized: "Some books weren’t added") : String(localized: "The book wasn’t added"), text: problems.joined(separator: "\n")) } else { askLevel() }
         }
     }
 
@@ -132,7 +132,7 @@ final class AppModel {
         do {
             try Data(text.utf8).write(to: file)
             var book = try BookImport.read(file)
-            let first = text.split(whereSeparator: \.isNewline).first.map { Self.title(from: String($0)) } ?? "Text"
+            let first = text.split(whereSeparator: \.isNewline).first.map { Self.title(from: String($0)) } ?? String(localized: "Text")
             book.book.title = title.trimmingCharacters(in: .whitespaces).isEmpty ? first : title
             book.book.source = ""
             try store?.add(book)
@@ -140,7 +140,7 @@ final class AppModel {
             // Pasted to be read now.
             reading = book.book.id
             askLevel()
-        } catch { message = Message(title: "The text wasn’t added", text: error.localizedDescription) }
+        } catch { message = Message(title: String(localized: "The text wasn’t added"), text: error.localizedDescription) }
     }
 
     /// The start of a text, cut between words.
@@ -178,8 +178,8 @@ final class AppModel {
 
     func export(_ words: [Term], anki: Bool) {
         guard busy == nil, let store else { return }
-        if !anki { exporting = ExportFile(data: Data(Export.csv(words).utf8), type: .commaSeparatedText, name: "Luthier Words"); return }
-        busy = "Preparing \(words.count.formatted()) cards…"
+        if !anki { exporting = ExportFile(data: Data(Export.csv(words).utf8), type: .commaSeparatedText, name: String(localized: "Luthier Words")); return }
+        busy = String(localized: "Preparing \(words.count) cards…")
         Task {
             var cards: [Card] = []
             for t in words {
@@ -194,8 +194,8 @@ final class AppModel {
             defer { try? FileManager.default.removeItem(at: file) }
             do {
                 try Export.anki(cards, to: file)
-                exporting = ExportFile(data: try Data(contentsOf: file), type: UTType(filenameExtension: "apkg") ?? .data, name: "Luthier Words.apkg")
-            } catch { message = Message(title: "The words couldn’t be exported", text: error.localizedDescription) }
+                exporting = ExportFile(data: try Data(contentsOf: file), type: UTType(filenameExtension: "apkg") ?? .data, name: String(localized: "Luthier Words") + ".apkg")
+            } catch { message = Message(title: String(localized: "The words couldn’t be exported"), text: error.localizedDescription) }
             busy = nil
         }
     }
@@ -212,14 +212,14 @@ final class AppModel {
 
     func importLute() {
         guard busy == nil, let store else { return }
-        busy = "Importing from Lute…"
+        busy = String(localized: "Importing from Lute…")
         Task {
             do {
                 let contents = try await Task.detached { try LuteImport.read() }.value
                 let r = try store.merge(books: contents.books, terms: contents.terms, pictures: contents.pictures)
                 Dictionaries.shared.addFromLute(contents.dictionaries)
-                message = Message(title: "Imported from Lute", text: "\(r.books) books, \(r.terms.formatted()) words and \(r.pictures) pictures were added or updated. Lute’s own data wasn’t changed.")
-            } catch { message = Message(title: "Lute’s library couldn’t be read", text: error.localizedDescription) }
+                message = Message(title: String(localized: "Imported from Lute"), text: String(localized: "\(r.books) books, \(r.terms) words and \(r.pictures) pictures were added or updated. Lute’s own data wasn’t changed."))
+            } catch { message = Message(title: String(localized: "Lute’s library couldn’t be read"), text: error.localizedDescription) }
             busy = nil
         }
     }
@@ -258,7 +258,7 @@ struct RootView: View {
             if case .success(let urls) = $0 { model.add(urls) }
         }
         .fileExporter(isPresented: Binding(get: { model.exporting != nil }, set: { if !$0 { model.exporting = nil } }), document: model.exporting, contentType: model.exporting?.type ?? .data, defaultFilename: model.exporting?.name) {
-            if case .failure(let e) = $0 { model.message = .init(title: "The file couldn’t be saved", text: e.localizedDescription) }
+            if case .failure(let e) = $0 { model.message = .init(title: String(localized: "The file couldn’t be saved"), text: e.localizedDescription) }
         }
         .sheet(item: $model.settingUp) { SetupView(language: $0).environment(model).environment(\.theme, theme) }
         .sheet(isPresented: $model.pastingText) { PasteTextView().environment(\.theme, theme) }
