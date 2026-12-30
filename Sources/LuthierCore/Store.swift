@@ -13,7 +13,9 @@ public final class Store {
     @ObservationIgnored private var phrases: [String: [Phrase]] = [:]
     /// Words of languages without spaces, by language and first letter, longest first.
     @ObservationIgnored private var unspaced: [String: [Character: [String]]] = [:]
-    @ObservationIgnored var bookWords: [String: [(word: String, count: Int, name: Bool)]] = [:]
+    @ObservationIgnored var bookWords: [String: [(word: String, count: Int, name: Bool)]] = [:] {
+        didSet { for id in oldValue.keys where bookWords[id] == nil { uses[id] = nil; allUses = nil } }
+    }
     /// Changes with every bookmark or highlight.
     public internal(set) var marksVersion = 0
     @ObservationIgnored var coverageCache: [String: (version: Int, value: Coverage)] = [:]
@@ -171,7 +173,7 @@ public final class Store {
 
     private func gather() {
         for (key, status) in stored { terms[key]?.status = status }
-        stored = [:]; families = [:]
+        stored = [:]; families = [:]; uses = [:]; allUses = nil
         for key in terms.keys { families[root(of: key), default: []].append(key) }
         for (root, keys) in families where keys.count > 1 { share(root) }
     }
@@ -200,6 +202,82 @@ public final class Store {
     public func draft(_ key: String, text: String, language: Language) -> Term {
         terms[key] ?? Term(text: text, status: term(for: key)?.status ?? .new, language: language)
     }
+
+    // MARK: How often a word occurs
+
+    /// All forms of a word taken together. `key` is the base form if it occurs itself, or else the most frequent form.
+    struct Use { var key: String, count = 0, top = 0, isName = true }
+    /// By base form, for each book and for all of them. They last until words are grouped differently.
+    @ObservationIgnored private var uses: [String: [String: Use]] = [:]
+    @ObservationIgnored private var allUses: (books: [String], value: [String: Use])?
+
+    private func uses(in book: String) -> [String: Use] {
+        if let u = uses[book] { return u }
+        var out: [String: Use] = [:]
+        for (word, n, name) in words(of: book) {
+            // The boy Piers isn't a pier.
+            let root = name ? word : root(of: word)
+            var u = out[root] ?? Use(key: word)
+            u.count += n
+            if !name { u.isName = false }
+            if word == root { u.key = word; u.top = .max } else if n > u.top { u.key = word; u.top = n }
+            out[root] = u
+        }
+        uses[book] = out
+        return out
+    }
+
+    private func usesInAllBooks() -> [String: Use] {
+        let ids = books.map(\.id)
+        if let a = allUses, a.books == ids { return a.value }
+        var out: [String: Use] = [:]
+        for id in ids {
+            out.merge(uses(in: id)) { a, b in var u = a.top >= b.top ? a : b; u.count = a.count + b.count; u.isName = a.isName && b.isName; return u }
+        }
+        allUses = (ids, out)
+        return out
+    }
+
+    /// How often a word occurs in a book, or in all of them, in any of its forms. Phrases aren't counted.
+    public func occurrences(of key: String, in book: String? = nil) -> Int {
+        _ = termsVersion
+        let root = root(of: key)
+        func count(_ id: String) -> Int { let u = uses(in: id); return (u[key] ?? u[root])?.count ?? 0 }
+        if let book { return count(book) }
+        return books.reduce(0) { $0 + ($1.language.code == Language(ofKey: key).code ? count($1.id) : 0) }
+    }
+
+    public struct WordRow: Identifiable, Hashable, Sendable {
+        public var term: Term, count: Int
+        /// Nothing is saved about it yet.
+        public var isNew: Bool
+        public var id: String { term.key }
+        /// New words come before the others.
+        public var rank: Int { isNew ? 0 : term.status.rawValue }
+    }
+
+    /// The words that were saved, and on request those that are new. In one book, the forms of a word share a row.
+    public func wordRows(in book: String?, new: Bool) -> [WordRow] {
+        let uses = book.map { self.uses(in: $0) } ?? usesInAllBooks()
+        var out: [WordRow] = []
+        if book == nil { out = terms.values.map { WordRow(term: $0, count: (uses[$0.key] ?? uses[root(of: $0.key)])?.count ?? 0, isNew: false) } }
+        for (root, use) in uses {
+            if let saved = families[root] {
+                guard book != nil else { continue }
+                let term = terms[root] ?? saved.compactMap { terms[$0] }.filter { !$0.translation.isEmpty }.max { $0.updated < $1.updated } ?? newest(saved) ?? terms[saved[0]]!
+                out.append(WordRow(term: term, count: use.count, isNew: false))
+            } else if let name = terms[root] {
+                if book != nil { out.append(WordRow(term: name, count: use.count, isNew: false)) }
+            } else if new, !use.isName, term(for: use.key) == nil, case let word = Language.word(ofKey: use.key), word.count > 1 || !word.allSatisfy(\.isASCII) {
+                // The "o" of "o'clock" is no word to learn.
+                out.append(WordRow(term: Term(text: Language.word(ofKey: use.key), status: .new, language: Language(ofKey: use.key)), count: use.count, isNew: true))
+            }
+        }
+        return out
+    }
+
+    /// Every saved form of a word.
+    public func savedForms(of key: String) -> [String] { families[root(of: key)] ?? [] }
 
     // MARK: Pictures for words
 

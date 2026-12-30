@@ -37,6 +37,7 @@ import WebKit
                                                  context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!, atStart: false)
             }
         case "open": model?.reading = n.first.flatMap { i in model?.store?.books.sorted { $0.title < $1.title }.dropFirst(max(0, Int(i) - 1)).first?.id }
+        case "words": model?.reading = nil; model?.wordsOf = model?.store?.books.sorted { $0.title < $1.title }.dropFirst(Int(n.first ?? 1) - 1).first?.id; model?.section = .words
         case "add": model?.add([URL(fileURLWithPath: words[1])])
         case "fetch": if let l = model?.settingUp ?? model?.language, let p = Dictionaries.shared.pack(for: l) { Dictionaries.shared.fetch(p); model?.setLevel(n.first ?? 1.7, for: l); model?.settingUp = nil }
         case "settings": NSApp.mainMenu?.items.first?.submenu.map { m in m.items.firstIndex { $0.keyEquivalent == "," }.map(m.performActionForItem) }
@@ -48,7 +49,7 @@ import WebKit
         case "web", "press":
             // The web page beside a word: a picture of it, or a click on what a selector finds.
             func web(_ v: NSView) -> WKWebView? { v as? WKWebView ?? v.subviews.lazy.compactMap(web).first }
-            guard let v = window.contentView.flatMap(web) else { return }
+            guard let v = ([window] + window.sheets).lazy.compactMap({ $0.contentView.flatMap(web) }).last else { return }
             if words[0] == "press" { v.callAsyncJavaScript("document.querySelector(s).click()", arguments: ["s": words.dropFirst().joined(separator: " ")], in: nil, in: .defaultClient); return }
             v.takeSnapshot(with: nil) { image, _ in
                 if let tiff = image?.tiffRepresentation { try? NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: words[1])) }
@@ -107,6 +108,7 @@ import UIKit
             guard let view = top?.presentingViewController == nil ? window : top?.view else { return }
             let image = UIGraphicsImageRenderer(bounds: view.bounds).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
             try? image.pngData()?.write(to: URL(fileURLWithPath: words[1]))
+        case "words": model?.reading = nil; model?.wordsOf = model?.store?.books.sorted { $0.title < $1.title }.dropFirst(Int(n.first ?? 1) - 1).first?.id; model?.section = .words
         case "add": model?.add([URL(fileURLWithPath: words[1])])
         case "sample": model?.addSample()
         case "fetch": if let l = model?.settingUp ?? model?.language, let p = Dictionaries.shared.pack(for: l) { Dictionaries.shared.fetch(p); model?.setLevel(n.first ?? 1.7, for: l); model?.settingUp = nil }

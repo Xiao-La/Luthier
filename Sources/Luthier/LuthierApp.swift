@@ -53,6 +53,8 @@ final class AppModel {
     private(set) var store: Store?
     private(set) var sync: LibrarySync?
     var section: Section? = .books
+    /// The book whose words were asked for.
+    var wordsOf: String?
     /// The open book.
     var reading: String?
     var choosingFiles = false

@@ -125,7 +125,7 @@ struct ReaderView: View {
         .overlay(alignment: .topLeading) { hoverCard(screen, in: size) }
         .overlay(alignment: .topLeading) {
             if let lookup {
-                WordPanel(lookup: lookup, translating: $translating, window: CGSize(width: window.size.width, height: window.size.height - keyboard), covered: keyboard, word: screen.layout.rect(for: lookup.range, first: screen.first),
+                WordPanel(lookup: lookup, book: book.id, translating: $translating, window: CGSize(width: window.size.width, height: window.size.height - keyboard), covered: keyboard, word: screen.layout.rect(for: lookup.range, first: screen.first),
                           marked: mark(covering: lookup, screen) != nil, highlight: { toggleHighlight(screen) }, copy: { copy() },
                           open: { word in self.lookup = Lookup(key: Tokenizer.key(word, language: book.language), text: word, sentence: lookup.sentence, range: lookup.range, rect: lookup.rect) },
                           close: close)

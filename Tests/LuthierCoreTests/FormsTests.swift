@@ -134,3 +134,39 @@ import Testing
 @Test func japaneseEndingsLeadToTheWord() {
     #expect(PackDictionary.japaneseBases("読ん").contains("読む") && PackDictionary.japaneseBases("食べ").contains("食べる") && PackDictionary.japaneseBases("行っ").contains("行う") && PackDictionary.japaneseBases("泣い").contains("泣く") && PackDictionary.japaneseBases("高かっ").first == "高い" && PackDictionary.japaneseBases("聞こえ").contains("聞こえる"))
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["LIBRARY"] != nil)) @MainActor func realWordCounts() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: ProcessInfo.processInfo.environment["LIBRARY"]!), to: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let s = try Store(folder: folder), clock = ContinuousClock()
+    s.forms = try BuiltInDictionary(URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../Resources/dictionary.db")).forms()
+    let book = s.books.sorted { $0.title < $1.title }[0]
+    var rows: [Store.WordRow] = []
+    print("book", clock.measure { rows = s.wordRows(in: book.id, new: true) }, "again", clock.measure { _ = s.wordRows(in: book.id, new: true) }, "all", clock.measure { _ = s.wordRows(in: nil, new: true) }, "again", clock.measure { _ = s.wordRows(in: nil, new: true) }, "one", clock.measure { _ = s.occurrences(of: "wand") })
+    let open = rows.filter { $0.isNew || $0.term.status.isLearning }.sorted { $0.count > $1.count }
+    print(book.title, open.count, open.prefix(40).map { "\($0.term.text) \($0.count)" })
+    for w in ["wand", "broomstick", "muttered", "Harry"] { print(w, s.occurrences(of: Tokenizer.key(w), in: book.id), s.occurrences(of: Tokenizer.key(w))) }
+}
+
+@MainActor @Test func wordsAreCountedInAllTheirForms() throws {
+    let s = try library()
+    var one = Book(title: "One"), two = Book(title: "Two"); one.id = "1"; two.id = "2"
+    try s.add(ImportedBook(book: one, pages: ["He saw two wands and a wand. Wands glow. Then Rupert saw Rupert, and the glasses."]))
+    try s.add(ImportedBook(book: two, pages: ["A wand here."]))
+    #expect(s.occurrences(of: "wands", in: "1") == 3 && s.occurrences(of: "wand", in: "2") == 1 && s.occurrences(of: "wanded") == 4 && s.occurrences(of: "nothing") == 0)
+    func row(_ word: String, in book: String?, new: Bool = true) -> Store.WordRow? { s.wordRows(in: book, new: new).first { $0.term.text == word } }
+    // The base form stands for a word where it occurs, and names are left out.
+    #expect(row("wand", in: "1")?.count == 3 && row("wands", in: "1") == nil && row("wand", in: nil)?.count == 4 && row("wand", in: "1")?.isNew == true)
+    #expect(row("glasses", in: "1")?.count == 1 && row("rupert", in: "1") == nil && row("wand", in: "1", new: false) == nil)
+    try s.save(Term(text: "wands", status: .seen))
+    #expect(row("wands", in: "1", new: false)?.count == 3 && row("wand", in: "1") == nil && s.savedForms(of: "wand") == ["wands"])
+    s.forms["ruperts"] = "rupert"; s.forms["rupert"] = "wand"
+    #expect(s.occurrences(of: "rupert", in: "1") == 2 && s.occurrences(of: "wands", in: "1") == 3)
+    // Separated, it counts by itself.
+    var t = Term(text: "wands", status: .seen); t.parent = "wands"
+    try s.save(t)
+    #expect(s.occurrences(of: "wands", in: "1") == 2 && s.occurrences(of: "wand", in: "1") == 1)
+    try s.delete(book: "2")
+    #expect(s.occurrences(of: "wand") == 1 && row("wand", in: nil)?.count == 1)
+}

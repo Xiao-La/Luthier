@@ -216,6 +216,7 @@ private struct BookActions: View {
     let book: Book, delete: () -> Void, edit: () -> Void
     @Environment(AppModel.self) private var model
     var body: some View {
+        Button("Show Words") { model.wordsOf = book.id; model.section = .words }
         Button("Edit…", action: edit)
         Button(book.finished ? "Mark as Unfinished" : "Mark as Finished") { change { $0.finished.toggle() } }
         Button(book.archived ? "Move to Books" : "Archive") { change { $0.archived.toggle() } }

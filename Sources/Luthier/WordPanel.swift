@@ -5,6 +5,10 @@ import Translation
 /// Floats beside the word: what you noted about it on the left, dictionaries on the right.
 struct WordPanel: View {
     let lookup: Lookup
+    /// The open book.
+    var book: String?
+    /// Fills a sheet of its own instead of floating over a page.
+    var isSheet = false
     @Binding var translating: Bool
     /// The room there is, and the height the keyboard takes away from it.
     let window: CGSize, covered: CGFloat, word: CGRect
@@ -31,19 +35,21 @@ struct WordPanel: View {
     /// On a phone the panel fills one half of the screen, the one without the word.
     private var compact: Bool { window.width < 600 || low }
     /// Judged without the keyboard: another layout would replace the field being written in, and the keyboard would go again.
-    private var low: Bool { window.height + covered < 460 && Device.isTouch }
+    private var low: Bool { !isSheet && window.height + covered < 460 && Device.isTouch }
 
     /// On a phone held sideways the keyboard leaves room only for the field being written in.
     private var squeezed: Bool { low && covered > 0 }
 
     /// Shorter when there is little room, so it doesn't cover the word.
     private var size: CGSize {
+        if isSheet { return window }
         if low { return CGSize(width: min(440, window.width / 2 - 14), height: window.height - 12) }
         if compact { return CGSize(width: window.width - 16, height: min(max(goesBelow ? roomBelow : roomAbove, 290), translating ? 300 : 430, window.height - 16)) }
         return CGSize(width: min(720, window.width - 24), height: min(translating ? 300 : full, max(260, goesBelow ? roomBelow : roomAbove), window.height - 24))
     }
 
     private var position: CGPoint {
+        if isSheet { return .zero }
         if low { return CGPoint(x: word.midX < window.width / 2 ? window.width - size.width - 8 : 8, y: 4) }
         if compact { return CGPoint(x: 8, y: goesBelow ? window.height - size.height - 8 : 8) }
         let y = goesBelow ? word.maxY + 10 : word.minY - 10 - size.height
@@ -57,7 +63,7 @@ struct WordPanel: View {
         VStack(spacing: 0) {
             if !squeezed { header }
             if translating { PassageTranslation(sentence: lookup.sentence, language: lookup.language, compact: compact).id(lookup.sentence) } else if compact {
-                if !squeezed { TermForm(lookup: lookup, part: .word).id(lookup.key) }
+                if !squeezed { TermForm(lookup: lookup, book: book, part: .word).id(lookup.key) }
                 HStack(spacing: 0) {
                     dictionary.frame(maxWidth: .infinity, maxHeight: .infinity)
                     #if !os(macOS)
@@ -68,7 +74,7 @@ struct WordPanel: View {
             } else {
                 HStack(spacing: 0) {
                     // Scrolls when the keyboard leaves little room.
-                    ScrollView { TermForm(lookup: lookup).id(lookup.key).frame(minHeight: size.height - 44, alignment: .top) }.scrollBounceBehavior(.basedOnSize).frame(width: 250)
+                    ScrollView { TermForm(lookup: lookup, book: book).id(lookup.key).frame(minHeight: size.height - 44, alignment: .top) }.scrollBounceBehavior(.basedOnSize).frame(width: 250)
                     theme.line.frame(width: 1)
                     dictionary.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -76,9 +82,9 @@ struct WordPanel: View {
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         // Takes clicks between the controls, which would otherwise reach the page and close the panel.
-        .background { theme.surface.contentShape(.rect).onTapGesture {} }.clipShape(.rect(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.line, lineWidth: 0.5) }
-        .shadow(color: .black.opacity(theme.dark ? 0.5 : 0.2), radius: 20, y: 8)
+        .background { theme.surface.contentShape(.rect).onTapGesture {} }.clipShape(.rect(cornerRadius: isSheet ? 0 : 14))
+        .overlay { if !isSheet { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.line, lineWidth: 0.5) } }
+        .shadow(color: .black.opacity(isSheet ? 0 : theme.dark ? 0.5 : 0.2), radius: 20, y: 8)
         // Laid out where it stands: a list that is only drawn elsewhere keeps clear of the bar at the top of the window.
         .padding(.leading, max(0, position.x)).padding(.top, max(0, position.y))
         .onChange(of: lookup.range) { moved = .zero; copied = false }
@@ -86,9 +92,11 @@ struct WordPanel: View {
 
     private var header: some View {
         HStack {
-            if !lookup.isPassage { Button(translating ? "Dictionary" : "Translate Sentence") { translating.toggle() }.buttonStyle(PillButton(small: true)) }
+            if !lookup.isPassage, !lookup.sentence.isEmpty { Button(translating ? "Dictionary" : "Translate Sentence") { translating.toggle() }.buttonStyle(PillButton(small: true)) }
+            if !isSheet {
             IconButton(name: marked ? "Remove Highlight (H)" : lookup.isPassage ? "Highlight (H)" : "Highlight Sentence (H)", icon: "highlighter", active: marked, action: highlight)
             IconButton(name: "Copy (⌘C)", icon: copied ? "checkmark" : "doc.on.doc") { copy(); copied = true }
+            }
             Spacer()
             IconButton(name: "Close", icon: "xmark", action: close)
         }
@@ -156,6 +164,7 @@ struct WordPanel: View {
 struct TermForm: View {
     enum Part { case all, word, notes }
     let lookup: Lookup
+    var book: String?
     /// Where there is little room, the word and the notes are in different places.
     var part = Part.all
     @Environment(AppModel.self) private var model
@@ -198,6 +207,17 @@ struct TermForm: View {
                 statusButton(.ignored) { Image(systemName: "nosign").font(.system(size: 12, weight: .medium)) }
             }
             forms
+            occurrences
+    }
+
+    /// How often the word is met, to judge whether it is worth learning.
+    @ViewBuilder private var occurrences: some View {
+        if let store = model.store, case let all = store.occurrences(of: lookup.key), all > 0 {
+            let here = book.map { store.occurrences(of: lookup.key, in: $0) } ?? 0
+            let times = { (n: Int) in n == 1 ? "Once" : n.formatted() + "×" }
+            Text(here == 0 ? "\(times(all)) in your library" : here == all ? "\(times(here)) in this book" + (store.books.count > 1 ? ", in no other" : "") : "\(times(here)) in this book, \(all.formatted())× in your library")
+                .font(.system(size: 12.5)).foregroundStyle(theme.muted).lineLimit(1).minimumScaleFactor(0.8).padding(.top, -2).help("All forms of the word counted together")
+        }
     }
 
     /// Which other forms are learned along with this one, and a way out where the dictionary is wrong about it.

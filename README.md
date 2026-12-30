@@ -12,6 +12,7 @@ A native app for Mac, iPad and iPhone, for reading books in the language you are
 - **Works for many languages.** The language of a book is recognised when you add it. Each language has its own words, dictionaries and voice. Chinese, Japanese and Thai are split into words, Arabic and Hebrew run from right to left, and pinyin, kana or a transcription is shown where it helps.
 - **Dictionaries without setup.** English comes with an offline dictionary, explained in Chinese and English, with example sentences. For English, German, Spanish, French, Italian, Japanese, Korean, Dutch, Portuguese, Russian and Chinese, one in your own language is a free download of a few megabytes, where it exists; everything else can be looked up in Wiktionary. Anything installed in Apple's Dictionary app shows up by itself, and you can add websites or `.dictionary` files.
 - **Starts at your level.** Say roughly how much of the language you know, and easy words are marked as known from the start.
+- **The words of a book**, new ones included, with how often each occurs, so you can learn the frequent ones first.
 - **Pictures for words.** Search the web for a picture and attach it to the word; it appears when you point at the word later.
 - **Bookmarks, highlights, search, contents, read aloud, sentence translation**, reading time and streaks.
 - **Sync between Mac, iPad and iPhone**: books, your place in them, words, pictures and highlights, through a folder in iCloud Drive or another shared folder. Turn it on in Settings, Library.
