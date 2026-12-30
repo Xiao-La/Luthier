@@ -1,80 +1,90 @@
 # Luthier
 
-Read books in the language you are learning, on Mac, iPad and iPhone. Tap a word to see what it means, note how well you know it, and watch the highlights thin out as you read on. Free, no account, works offline.
+An offline, open-source book reader for Mac, iPad, and iPhone, built for learning a language through reading. Tap words to look them up in place, track familiarity across books, and sync via iCloud Drive—no account, no server, no subscription.
 
-**[Download](https://github.com/Xiao-La/Luthier/releases/latest)** · [How to install](#install) · macOS 15, iOS 18 or iPadOS 18 and later
+**[Download](https://github.com/Xiao-La/Luthier/releases/latest)** · [Install](#install) · [Build](#build) · macOS 15 / iOS 18 / iPadOS 18+
 
 ![A page of Alice in Wonderland with a word looked up](docs/paper.jpg)
 
-| At night | The words of a book, most frequent first |
+| Night theme | Book word list by frequency |
 |---|---|
 | ![The same page in the Night theme](docs/night.jpg) | ![A list of words with how often each occurs](docs/words.jpg) |
 
-## What it does
+## Features
 
-- **Reads EPUB and text files**, or text you paste. Pages turn; type size, line spacing and margins follow the size of the window, and wide windows get two columns.
-- **Four themes**: Paper, White, Night and Black. They can follow the system's light and dark appearance.
-- **Works for many languages.** The language of a book is recognised when you add it. Each language has its own words, dictionaries and voice. Chinese, Japanese and Thai are split into words, Arabic and Hebrew run from right to left, and pinyin, kana or a transcription is shown where it helps.
-- **Dictionaries without setup.** English comes with an offline dictionary, explained in Chinese and English, with example sentences. For English, German, Spanish, French, Italian, Japanese, Korean, Dutch, Portuguese, Russian and Chinese, one in your own language is a free download of a few megabytes, where it exists; everything else can be looked up in Wiktionary. Anything installed in Apple's Dictionary app shows up by itself, and you can add websites or `.dictionary` files.
-- **Starts at your level.** Say roughly how much of the language you know, and easy words are marked as known from the start.
-- **The words of a book**, new ones included, with how often each occurs, so you can learn the frequent ones first.
-- **Pictures for words.** Search the web for a picture and attach it to the word; it appears when you point at the word later.
-- **Bookmarks, highlights, search, contents, read aloud, sentence translation**, reading time and streaks.
-- **Sync between Mac, iPad and iPhone**: books, your place in them, words, pictures and highlights, through a folder in iCloud Drive or another shared folder. Turn it on in Settings, Library.
-- **Export** to Anki (with example sentences and pictures) or a spreadsheet.
-- **Import from [Lute](https://github.com/LuteOrg/lute-v3)**: books, words, pictures and dictionaries.
+- **Reading-first layout:** Opens DRM-free EPUBs, plain text, and pasted text with pagination, automatic two-column layout on wide windows, and four themes (Paper, White, Night, Black) that can follow system appearance.
+- **Multi-language support:** Auto-detects book language, keeping each language's vocabulary, dictionaries, and voice separate. Handles word segmentation for Chinese, Japanese, and Thai; RTL layout for Arabic and Hebrew; and pinyin, kana, or transcriptions where useful.
+- **Offline dictionaries:** Ships with an offline English dictionary (Chinese and English definitions with examples), automatically includes Apple's system dictionaries, and supports free in-app downloads for English (explained in languages other than Chinese), German, Spanish, French, Italian, Japanese, Korean, Dutch, Portuguese, Russian, and Chinese where available. Also supports Wiktionary, custom websites, and `.dictionary` files.
+- **Smart vocabulary tracking:** Estimate your starting level so common words begin as known. Inflections are linked automatically, and each book provides a frequency-sorted list of unknown words.
+- **Study tools:** Attach web images to words, use read-aloud, sentence translation, highlights, bookmarks, search, table of contents, reading time, and streaks.
+- **Local-first sync & portability:** Syncs books, progress, words, images, and highlights across devices through a shared folder (such as iCloud Drive, enabled in Settings → Library). Exports to Anki (with sentences and images) or CSV, and imports books, words, images, and dictionaries from [Lute](https://github.com/LuteOrg/lute-v3).
 
 ## Install
 
-Needs macOS 15 or later. Download the `.dmg` from [Releases](https://github.com/Xiao-La/Luthier/releases/latest), open it and drag Luthier to Applications.
+### macOS
 
-The app isn't notarized by Apple, so the first time macOS refuses to open it. Go to System Settings, Privacy & Security, and choose Open Anyway.
+Requires macOS 15 or later. Download the `.dmg` from [Releases](https://github.com/Xiao-La/Luthier/releases/latest), open it, and drag Luthier to Applications.
+
+Because the app is not notarized by Apple, macOS will block it on first launch. Open **System Settings → Privacy & Security** and click **Open Anyway**.
 
 ### iPhone and iPad
 
-Needs iOS or iPadOS 18. Apple allows no direct downloads here, so there are two ways:
+Requires iOS or iPadOS 18+. Since Luthier is not on the App Store, install it using your own Apple ID:
 
-- Sign and install the `.ipa` from [Releases](https://github.com/Xiao-La/Luthier/releases/latest) with a sideloading tool of your choice and your own Apple ID.
-- With Xcode, open `iOS/Luthier.xcodeproj`, choose your Apple ID under Signing & Capabilities (a free one works, for seven days at a time), change the bundle identifier if Xcode says it is taken, and run it on your device.
+- **Sideload:** Sign and install the `.ipa` from [Releases](https://github.com/Xiao-La/Luthier/releases/latest) with a sideloading tool such as AltStore or SideStore.
+- **Build with Xcode:** Open `iOS/Luthier.xcodeproj`, select your Apple ID under **Signing & Capabilities**, change the bundle identifier if needed, and run on your device.
 
-With a free Apple ID, the app stops opening after seven days until it is signed again. `Scripts/renew.sh` can do that from the Mac by itself, over Wi-Fi:
+Free Apple ID signatures expire after seven days. `Scripts/renew.sh` can renew them automatically from your Mac over Wi-Fi:
 
-    Scripts/renew.sh setup TEAM DEVICE...
+```bash
+Scripts/renew.sh setup TEAM DEVICE...
+```
 
-It checks every hour while the Mac is awake, and renews about three days after the last time, when the device is in reach and Luthier isn't open on it. The top of the script explains the rest.
+While the Mac is awake, it checks hourly and re-signs roughly every three days when the device is reachable and Luthier is not open. See the header comments in `Scripts/renew.sh` for details.
 
-Tap a word to look it up, hold and drag for several, and swipe or tap beside the text to turn the page.
+*Touch controls:* tap a word to look it up, press and drag for phrases, and swipe or tap the margins to turn pages.
 
 ## Build
 
-    Scripts/build.sh      # build/Luthier.app, for this Mac
-    Scripts/release.sh    # build/Luthier-<version>.dmg, for Apple silicon and Intel
-    Scripts/ipa.sh        # build/Luthier-<version>.ipa, for iPhone and iPad, not signed; needs Xcode
-    Scripts/test.sh
+Building for macOS requires only Apple's Command Line Tools; Xcode is needed for the iOS/iPadOS `.ipa`.
 
-For the Mac, Apple's command line tools are enough; Xcode isn't needed. `Scripts/touch.sh` even compiles the iPhone and iPad interface as a Mac app to try it. `LUTE_DB`, `EPUB` and `LANGS` can point `test.sh` to real files for more checks.
+```bash
+Scripts/build.sh      # build/Luthier.app for this Mac
+Scripts/release.sh    # Universal .dmg (Apple silicon + Intel)
+Scripts/ipa.sh        # Unsigned .ipa for iOS/iPadOS (requires Xcode)
+Scripts/test.sh       # Run tests (optional: LUTE_DB, EPUB, LANGS env vars)
+```
 
-- `Sources/LuthierCore`: library, words, languages, import, dictionaries. No interface code.
-- `Sources/Luthier`: the interface, in SwiftUI, for all devices. The page itself (`PageCanvas.swift`) has an AppKit and a UIKit version.
-- `iOS`: the Xcode project, icon and settings for iPhone and iPad.
-- `Scripts/dictionary.py`: makes `Resources/dictionary.db` from open-learner-dict and ECDICT.
+`Scripts/touch.sh` builds the iOS/iPadOS interface as a Mac app for quick testing.
 
-## Your data
+### Project layout
 
-Everything is in `~/Library/Application Support/Luthier/library.db`, with a copy for each of the last five days it was used. There is no account and nothing is collected.
+- `Sources/LuthierCore` — library, vocabulary, languages, dictionaries, and Lute import (UI-free)
+- `Sources/Luthier` — SwiftUI interface for all platforms, with AppKit/UIKit page rendering (`PageCanvas.swift`)
+- `iOS` — Xcode project, icon, and iOS/iPadOS configuration
+- `Scripts/dictionary.py` — builds `Resources/dictionary.db` from open-learner-dict and ECDICT
 
-With sync on, each device writes its own file to the folder you chose and reads those of the others, and books and pictures are kept there too. If the same thing was changed on two devices, the later change counts. Themes, dictionaries and other settings are not synced.
+## Data & Privacy
 
-Looking something up online sends that word to the service whose tab is open: Wiktionary, Youdao, Bing Images (Openverse if Bing gives nothing) or a website you added. Dictionaries are downloaded from GitHub. Youdao also receives sentences you translate with it; otherwise macOS translates them on the Mac. Bing Images and Youdao have no official interface for this, so they may stop working.
+On the Mac, all local data is stored in `~/Library/Application Support/Luthier/library.db`, with rolling backups for the last five days of use. There is no account and no telemetry.
+
+When folder sync is enabled, each device writes its own change file to the chosen folder alongside books and images; conflicts are resolved by latest timestamp. Themes, dictionaries, and other local preferences are not synced.
+
+Network requests happen only when you trigger them:
+- **Online lookups / images:** sends the selected term to the active tab's service (Wiktionary, Youdao, Bing Images with Openverse fallback (the Pictures tab also asks Youdao for English words), or a custom website you added).
+- **Translation:** sentences go to Youdao by default when you read English with Chinese explanations; otherwise they are translated on-device by the system.
+- **Dictionary downloads:** fetched from GitHub.
+
+*Note:* Bing Images and Youdao rely on unofficial endpoints and may break over time.
 
 ## Credits
 
-- [open-learner-dict](https://github.com/greypapl/open-learner-dict) (CC BY-SA 4.0) and [ECDICT](https://github.com/skywind3000/ECDICT) (MIT) make up the built-in dictionary. See `Resources/Notices.txt`.
-- [Lucerna Lexicon](https://github.com/LucernaRead/lexicon) (from Wiktionary and others, CC BY-SA 4.0 and other free licences) provides the dictionaries to download.
-- [Wiktionary](https://en.wiktionary.org) entries are under CC BY-SA.
-- [Lute](https://github.com/LuteOrg/lute-v3) gave the way of learning by reading and many ideas. Luthier shares no code with it.
-- *Alice's Adventures in Wonderland*, the sample book, is in the public domain.
+- [open-learner-dict](https://github.com/greypapl/open-learner-dict) (CC BY-SA 4.0) and [ECDICT](https://github.com/skywind3000/ECDICT) (MIT) — built-in English dictionary (see `Resources/Notices.txt`)
+- [Lucerna Lexicon](https://github.com/LucernaRead/lexicon) — downloadable offline dictionaries
+- [Wiktionary](https://en.wiktionary.org) (CC BY-SA) — online lookups
+- [Lute](https://github.com/LuteOrg/lute-v3) — inspiration for the read-and-track workflow and name (no shared code)
+- *Alice's Adventures in Wonderland* — bundled sample book (public domain)
 
 ## License
 
-The code is under the [MIT License](LICENSE). The dictionaries keep their own licences: the built-in `Resources/dictionary.db` is under CC BY-SA 4.0, and `Resources/Notices.txt` lists the rest.
+Source code is licensed under the [MIT License](LICENSE). Bundled and downloadable dictionaries retain their respective licenses (`Resources/dictionary.db` is CC BY-SA 4.0; see `Resources/Notices.txt`).
