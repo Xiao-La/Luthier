@@ -261,7 +261,7 @@ struct RootView: View {
             if case .failure(let e) = $0 { model.message = .init(title: String(localized: "The file couldn’t be saved"), text: e.localizedDescription) }
         }
         .sheet(item: $model.settingUp) { SetupView(language: $0).environment(model).environment(\.theme, theme) }
-        .sheet(isPresented: $model.pastingText) { PasteTextView().environment(\.theme, theme) }
+        .sheet(isPresented: $model.pastingText) { PasteTextView().environment(model).environment(\.theme, theme) }
         .sheet(isPresented: $model.showingShortcuts) { ShortcutsView().environment(\.theme, theme) }
         .alert(model.message?.title ?? "", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK") {}
