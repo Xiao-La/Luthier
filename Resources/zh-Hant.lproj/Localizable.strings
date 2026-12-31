@@ -504,3 +504,12 @@
 "This file isn’t a readable EPUB." = "這個檔案不是可讀取的 EPUB。";
 "The EPUB is damaged at %@." = "EPUB 在 %@ 處已損毀。";
 "The EPUB is missing %@." = "EPUB 缺少 %@。";
+
+/* ReviewView.swift */
+"Review" = "回顧";
+"Recall words from this chapter that you’re learning" = "用原句回想本章裡正在學的詞";
+"Recall some of the words you’re learning" = "用原句回想幾個正在學的詞";
+"Show Word" = "顯示單字";
+"Mark as Known" = "標為已認識";
+"Again" = "再來一次";
+"Got It" = "想起來了";

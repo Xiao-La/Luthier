@@ -504,3 +504,12 @@
 "This file isn’t a readable EPUB." = "このファイルは読み込めるEPUBではありません。";
 "The EPUB is damaged at %@." = "EPUBの%@が壊れています。";
 "The EPUB is missing %@." = "EPUBに%@がありません。";
+
+/* ReviewView.swift */
+"Review" = "復習";
+"Recall words from this chapter that you’re learning" = "この章で学習中の単語を文から思い出す";
+"Recall some of the words you’re learning" = "学習中の単語をいくつか文から思い出す";
+"Show Word" = "単語を表示";
+"Mark as Known" = "習得済みにする";
+"Again" = "もう一度";
+"Got It" = "思い出せた";

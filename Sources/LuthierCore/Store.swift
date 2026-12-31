@@ -743,10 +743,10 @@ public final class Store {
     }
 
     /// Sentences from your own books that contain a word.
-    public func examples(of key: String, limit: Int = 30, pages: Int = -1) -> [Example] {
+    public func examples(of key: String, limit: Int = 30, pages: Int = -1, in book: String? = nil) -> [Example] {
         let language = Language(ofKey: key), word = Language.word(ofKey: key), wanted = Tokenizer.tokens(in: word, language: language).map(\.key)
         guard let start = language.isUnspaced ? word : wanted.first.map(Language.word) else { return [] }
-        let titles = Dictionary(uniqueKeysWithValues: books.filter { $0.language.code == language.code }.map { ($0.id, $0.title) })
+        let titles = Dictionary(uniqueKeysWithValues: books.filter { $0.language.code == language.code && (book == nil || $0.id == book) }.map { ($0.id, $0.title) })
         guard !titles.isEmpty else { return [] }
         // LIKE only ignores the case of plain letters, so the first one is left open.
         let pattern = "%" + (start.first.map { $0.isASCII ? String($0) : "_" } ?? "") + start.dropFirst().map { $0 == "'" ? "_" : String($0) }.joined() + "%"

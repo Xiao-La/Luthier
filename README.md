@@ -18,7 +18,7 @@ An offline, open-source book reader for Mac, iPad, and iPhone, built for learnin
 - **Multi-language support:** Auto-detects book language, keeping each language's vocabulary, dictionaries, and voice separate. Handles word segmentation for Chinese, Japanese, and Thai; RTL layout for Arabic and Hebrew; and pinyin, kana, or transcriptions where useful.
 - **Offline dictionaries:** Ships with an offline English dictionary (Chinese and English definitions with examples), automatically includes Apple's system dictionaries, and supports free in-app downloads for English (explained in languages other than Chinese), German, Spanish, French, Italian, Japanese, Korean, Dutch, Portuguese, Russian, and Chinese where available. Also supports Wiktionary, custom websites, and `.dictionary` files.
 - **Smart vocabulary tracking:** Estimate your starting level so common words begin as known. Inflections are linked automatically, and each book provides a frequency-sorted list of unknown words.
-- **Study tools:** Attach web images to words, use read-aloud, sentence translation, highlights, bookmarks, search, table of contents, reading time, and streaks.
+- **Study tools:** Recall a chapter’s words in the sentences you met them in, attach web images to words, use read-aloud, sentence translation, highlights, bookmarks, search, table of contents, reading time, and streaks.
 - **Local-first sync & portability:** Syncs books, progress, words, images, and highlights across devices through a shared folder (such as iCloud Drive, enabled in Settings → Library). Exports to Anki (with sentences and images) or CSV, and imports books, words, images, and dictionaries from [Lute](https://github.com/LuteOrg/lute-v3).
 
 ## Install

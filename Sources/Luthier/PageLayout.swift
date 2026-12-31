@@ -216,4 +216,13 @@ typealias PlatformImage = UIImage
         tokens = tokens.suffix(1) + [(section.text, store.phrasesVersion, value)]
         return value
     }
+
+    private var recalls: (text: String, version: Int, value: [Recall])?
+
+    func recalls(_ store: Store, _ section: LuthierCore.Section) -> [Recall] {
+        if let r = recalls, r.text == section.text, r.version == store.termsVersion { return r.value }
+        let value = store.recalls(in: section, tokens: tokens(store, section))
+        recalls = (section.text, store.termsVersion, value)
+        return value
+    }
 }

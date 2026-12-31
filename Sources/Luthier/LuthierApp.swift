@@ -176,6 +176,16 @@ final class AppModel {
         perform { try $0.addKnown(d.known(among: $0.words(in: language), upTo: level).map(Language.word), language: language) }
     }
 
+    /// What you noted about a word, or else the first meanings in the dictionary for its language.
+    func meaning(of term: Term, in sentence: String) -> String {
+        let mine = store?.meaning(of: term) ?? ""
+        if !mine.isEmpty { return mine }
+        let part = PartOfSpeech.of(term.text, in: sentence)
+        if term.language == .english { return BuiltInDictionary.shared?.lookup(term.key, as: part).first?.summary(inChinese: Dictionaries.readsChinese).split(separator: "\n").prefix(3).joined(separator: "\n") ?? "" }
+        let entry = Dictionaries.shared.dictionary(for: term.language)?.lookup(term.language.keepsCapitals ? term.text : Language.word(ofKey: term.key), base: term.language.baseForm(of: term.text, in: sentence)).first
+        return entry?.layout.lines(translated: true).prefix(3).joined(separator: "\n") ?? ""
+    }
+
     func export(_ words: [Term], anki: Bool) {
         guard busy == nil, let store else { return }
         if !anki { exporting = ExportFile(data: Data(Export.csv(words).utf8), type: .commaSeparatedText, name: String(localized: "Luthier Words")); return }

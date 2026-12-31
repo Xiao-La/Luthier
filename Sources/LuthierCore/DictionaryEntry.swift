@@ -67,6 +67,11 @@ public struct EntryLayout: Equatable, Sendable {
         return l
     }
 
+    /// The meanings a line each, as translations or as explanations.
+    public func lines(translated: Bool) -> [String] {
+        groups.flatMap { g in translated ? g.chinese.map { ($0.label.isEmpty ? g.short : $0.label) + " " + $0.words.joined(separator: "，") } : g.english.filter { !$0.isExtra }.map { g.short + " " + $0.text } }
+    }
+
     /// Whether meanings are explained one by one.
     public var isExplained: Bool { groups.contains { $0.chinese.contains { !$0.note.isEmpty } } }
 

@@ -27,6 +27,7 @@ struct ReaderView: View {
     @State private var popover: Popover?
     @State private var dragging: Double?
     @State private var undo: [String]?
+    @State private var reviewing: [Recall]?
     /// The place the book was opened at, or that was last gone to here.
     @State private var here: [Int] = []
     @State private var opened = Date.distantFuture
@@ -134,6 +135,7 @@ struct ReaderView: View {
         .overlay(alignment: .bottom) { VStack(spacing: 0) { elsewhereBar; undoBar }.padding(.bottom, footerHeight) }
         .background { shortcuts(screen) }
         .onChange(of: window.size.width, initial: true) { narrow = window.size.width < 600 }
+        .sheet(isPresented: Binding(get: { reviewing != nil }, set: { if !$0 { reviewing = nil } })) { ReviewView(recalls: reviewing ?? []).environment(model).environment(\.theme, theme) }
         .onChange(of: voice.finished) { if voice.isOn { continueSpeaking(screen) } }
     }
 
@@ -223,10 +225,15 @@ struct ReaderView: View {
     // MARK: Bottom line
 
     private func footer(_ s: Screen) -> some View {
-        HStack(spacing: 12) {
+        let recalls = s.isLastInSection ? cache.recalls(store, s.section) : []
+        return HStack(spacing: 12) {
             if !narrow { Text(s.section.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
-            markRest(s)
-            Text(left(s)).monospacedDigit().lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
+            markRest(s, short: narrow && !recalls.isEmpty)
+            Group {
+                if !recalls.isEmpty {
+                    Button("Review") { voice.stop(); close(); reviewing = recalls }.buttonStyle(PillButton(small: true)).fixedSize().help("Recall words from this chapter that you’re learning")
+                } else { Text(left(s)).monospacedDigit().lineLimit(1) }
+            }.frame(maxWidth: .infinity, alignment: .trailing)
         }
         .font(.system(size: 12)).foregroundStyle(theme.muted).padding(.horizontal, narrow ? 20 : 24).frame(height: footerHeight)
     }
@@ -247,10 +254,10 @@ struct ReaderView: View {
 
     private func rest(_ s: Screen) -> Set<String> { Set(zip(s.tokens, s.terms).filter { $1 == nil && !names.contains($0.key) }.map { t, _ in t.key }) }
 
-    @ViewBuilder private func markRest(_ s: Screen) -> some View {
+    @ViewBuilder private func markRest(_ s: Screen, short: Bool) -> some View {
         let last = s.isLastInSection && s.section.last >= book.pageCount, n = rest(s).count
         if last, n == 0 { Button("Finish Book") { finish(s) }.buttonStyle(PillButton(prominent: true, small: true)) } else if n > 0 {
-            Button(last ? "Mark Rest as Known" : "Mark Rest as Known & Continue") { markRestKnown(s) }
+            Button(last || short ? "Mark Rest as Known" : "Mark Rest as Known & Continue") { markRestKnown(s) }
                 .buttonStyle(PillButton(small: true)).fixedSize().help("Marks the \(n) highlighted new words on this page as known (M)")
         }
     }

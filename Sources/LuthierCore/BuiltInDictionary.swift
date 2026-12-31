@@ -18,9 +18,8 @@ public final class BuiltInDictionary: @unchecked Sendable {
         public var layout: EntryLayout { EntryLayout(senses: senses, explains: true, chinese: chinese, english: english).leading(with: part) }
         /// All of it in a few lines, for a card.
         public func summary(inChinese: Bool) -> String {
-            let l = layout
-            let lines = l.groups.flatMap { g in inChinese ? g.chinese.map { ($0.label.isEmpty ? g.short : $0.label) + " " + $0.words.joined(separator: "，") } : g.english.filter { !$0.isExtra }.map { g.short + " " + $0.text } }
-            return lines.isEmpty && inChinese ? summary(inChinese: false) : lines.prefix(8).joined(separator: "\n")
+            let l = layout, lines = l.lines(translated: inChinese)
+            return (lines.isEmpty ? l.lines(translated: false) : lines).prefix(8).joined(separator: "\n")
         }
     }
 

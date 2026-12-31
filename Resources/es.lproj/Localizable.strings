@@ -495,3 +495,12 @@
 "This file isn’t a readable EPUB." = "Este archivo no es un EPUB legible.";
 "The EPUB is damaged at %@." = "El EPUB está dañado en %@.";
 "The EPUB is missing %@." = "Al EPUB le falta %@.";
+
+/* ReviewView.swift */
+"Review" = "Repasar";
+"Recall words from this chapter that you’re learning" = "Recordar palabras de este capítulo que estás aprendiendo";
+"Recall some of the words you’re learning" = "Recordar algunas palabras que estás aprendiendo";
+"Show Word" = "Ver palabra";
+"Mark as Known" = "Marcar como conocida";
+"Again" = "Otra vez";
+"Got It" = "La sabía";

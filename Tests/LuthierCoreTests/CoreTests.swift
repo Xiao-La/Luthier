@@ -433,3 +433,28 @@ private func split(_ s: String, _ tag: String) -> [String] { Tokenizer.tokens(in
         }
     }
 }
+
+@Test @MainActor func sentencesToRecallWordsBy() throws {
+    let folder = folder(), store = try Store(folder: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    store.forms = ["owls": "owl"]
+    var book = Book(title: "A"), other = Book(title: "B")
+    book.pageCount = 2; other.pageCount = 1
+    try store.add(ImportedBook(book: book, pages: ["# The Owl\nOwls! An owl watched the other owls from the old roof. The cat hummed quietly on a wall. It was a drill.", "He came round the bend at last."]))
+    try store.add(ImportedBook(book: other, pages: ["A cat slept all day in the warm sun."]))
+    func term(_ s: String, _ status: Status, _ day: Double) -> Term { var t = Term(text: s, status: status); t.created = Date(timeIntervalSince1970: day * 86400); return t }
+    try store.save([term("owl", .new, 3), term("hummed", .almost, 1), term("drill", .known, 5), term("roof", .ignored, 5), term("came round", .new, 2), term("gone", .new, 9)])
+    let section = store.section(of: store.books[0], page: 1), tokens = store.tokens(in: section.text)
+    let all = store.recalls(in: section, tokens: tokens)
+    // The heading and the shout say too little; both forms are left out; what is known isn't asked.
+    #expect(all.map(\.text) == ["owl", "hummed", "came round"])
+    #expect(all[0].sentence == "An owl watched the other owls from the old roof." && all[0].gaps == [NSRange(location: 3, length: 3), NSRange(location: 25, length: 4)])
+    #expect(store.recalls(in: section, tokens: tokens, limit: 2).map(\.text) == ["owl", "came round"])
+    #expect(store.recalls(of: [term("gone", .new, 9), term("cat", .new, 9)], in: other.id).map(\.sentence) == ["A cat slept all day in the warm sun."])
+    #expect(store.recalls(of: [term("cat", .new, 9)], in: book.id).map(\.sentence) == ["The cat hummed quietly on a wall."])
+    // A shorter sentence is easier to take in than the first one here.
+    let long = "The fox " + String(repeating: "ran and ran ", count: 15) + "home.", short = "A fox sat down by the old gate."
+    var third = Book(title: "C"); third.pageCount = 1
+    try store.add(ImportedBook(book: third, pages: [long + " " + short]))
+    #expect(store.recalls(of: [term("fox", .new, 9)]).map(\.sentence) == [short])
+}

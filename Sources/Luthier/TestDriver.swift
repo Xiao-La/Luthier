@@ -20,9 +20,11 @@ import WebKit
     private static func run(_ words: [String]) {
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.title != "" && $0.frame.width > 600 }) else { return }
         let n = words.dropFirst().compactMap(Double.init)
+        // Clicks and keys go to a sheet if one is open, with positions counted from its own top left.
+        let front = window.attachedSheet ?? window
         func post(_ type: NSEvent.EventType, _ x: Double, _ y: Double) {
-            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
+            NSApp.postEvent(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: front.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                               windowNumber: front.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!, atStart: false)
         }
         switch words.first {
         case "click": post(.leftMouseDown, n[0], n[1]); post(.leftMouseUp, n[0], n[1])
@@ -34,7 +36,7 @@ import WebKit
             let named = ["right": "\u{F703}", "left": "\u{F702}", "esc": "\u{1B}", "tab": "\t", "space": " "]
             let c = named[words[1]] ?? words[1]
             for type in [NSEvent.EventType.keyDown, .keyUp] {
-                NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                NSApp.postEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: front.windowNumber,
                                                  context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!, atStart: false)
             }
         case "open": model?.reading = n.first.flatMap { i in model?.store?.books.sorted { $0.title < $1.title }.dropFirst(max(0, Int(i) - 1)).first?.id }

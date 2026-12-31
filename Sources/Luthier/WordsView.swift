@@ -17,6 +17,7 @@ struct WordsView: View {
     @State private var deleting: Set<String>?
     @State private var editing: Lookup?
     @State private var translating = false
+    @State private var reviewing: [Recall]?
 
     private var store: Store { model.store! }
 
@@ -91,6 +92,7 @@ struct WordsView: View {
             #endif
             .background(theme.surface).environment(model).environment(\.theme, theme)
         }
+        .sheet(isPresented: Binding(get: { reviewing != nil }, set: { if !$0 { reviewing = nil } })) { ReviewView(recalls: reviewing ?? []).environment(model).environment(\.theme, theme) }
         #if os(macOS)
         .onDeleteCommand { if case let saved = saved(selection), !saved.isEmpty { deleting = saved } }
         .navigationSubtitle(rows.count.formatted())
@@ -133,6 +135,10 @@ struct WordsView: View {
                 } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
             }
             #endif
+            ToolbarItem {
+                Button { reviewing = store.recalls(of: learning.shuffled(), in: book) } label: { Label("Review", systemImage: "rectangle.and.pencil.and.ellipsis") }
+                    .disabled(learning.isEmpty).help("Recall some of the words you’re learning")
+            }
             ToolbarItem {
                 Menu {
                     Button("To Anki…") { export(anki: true) }
@@ -204,6 +210,11 @@ struct WordsView: View {
         .listStyle(.plain).scrollContentBackground(.hidden)
     }
     #endif
+
+    /// Those shown, or selected, that stand in a sentence somewhere.
+    private var learning: [Term] {
+        rows.filter { !$0.isNew && $0.count > 0 && $0.term.status.isLearning && (selection.isEmpty || selection.contains($0.id)) }.map(\.term)
+    }
 
     private func export(anki: Bool) {
         let words = selection.isEmpty ? rows : rows.filter { selection.contains($0.id) }
