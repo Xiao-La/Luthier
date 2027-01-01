@@ -13,6 +13,7 @@ struct LuthierApp: App {
                 Button("Add Books…") { model.choosingFiles = true }.keyboardShortcut("o")
                 Button("Paste Text…") { model.pastingText = true }.keyboardShortcut("n")
                 Button("Import from Lute…") { model.importLute() }.disabled(!model.hasLute)
+                Button("Export to Lute…") { model.exportToLute() }.disabled(!model.hasLibrary)
             }
             CommandGroup(before: .toolbar) {
                 Button("Larger Text") { TextSettings.changeSize(by: 1) }.keyboardShortcut("+")
@@ -210,6 +211,20 @@ final class AppModel {
         }
     }
 
+    var hasLibrary: Bool { store.map { !$0.books.isEmpty || !$0.terms.isEmpty } ?? false }
+
+    func exportToLute() {
+        guard busy == nil, let store else { return }
+        busy = String(localized: "Preparing files for Lute…")
+        Task {
+            await Task.yield()
+            let files = store.luteFiles()
+            let data = await Task.detached { LuteExport.pack(files) }.value
+            busy = nil
+            exporting = ExportFile(data: data, type: .zip, name: String(localized: "Luthier for Lute"))
+        }
+    }
+
     /// The language settings are shown for.
     var language: Language {
         get { chosenLanguage ?? store?.books.first { $0.id == reading }?.language ?? store?.languages.first ?? .english }
@@ -260,6 +275,7 @@ struct RootView: View {
         .foregroundStyle(theme.ink)
         .preferredColorScheme(themes.forced)
         .modifier(OptionalSync(sync: model.sync))
+        .task { await Updates.shared.watch() }
         #if os(macOS)
         // Popovers, alerts and the settings window follow the app, not the theme of this view.
         .onChange(of: themes.forced, initial: true) { NSApp.appearance = themes.forced.map { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua)! } }
@@ -299,6 +315,12 @@ struct LibraryWindow: View {
                 Label("Activity", systemImage: "chart.bar").tag(AppModel.Section.activity)
             }
             .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
+            .safeAreaInset(edge: .bottom) {
+                if let newer = Updates.shared.newer {
+                    Link(destination: Release.page) { Label("Luthier \(newer) is available", systemImage: "arrow.down.circle").font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading) }
+                        .buttonStyle(.plain).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 14)
+                }
+            }
         } detail: {
             Group {
                 switch model.section ?? .books {
@@ -316,7 +338,7 @@ struct LibraryWindow: View {
             Tab("Books", systemImage: "books.vertical", value: AppModel.Section.books) { page { BooksView() } }
             Tab("Words", systemImage: "character.book.closed", value: AppModel.Section.words) { page { WordsView() } }
             Tab("Activity", systemImage: "chart.bar", value: AppModel.Section.activity) { page { StatsView() } }
-            Tab("Settings", systemImage: "gearshape", value: AppModel.Section.settings) { page { SettingsView() } }
+            Tab("Settings", systemImage: "gearshape", value: AppModel.Section.settings) { page { SettingsView() } }.badge(Updates.shared.newer == nil ? 0 : 1)
         }
     }
     private func page(@ViewBuilder _ content: () -> some View) -> some View {
@@ -337,7 +359,7 @@ struct LibraryWindow: View {
 
 struct ExportFile: FileDocument {
     static let readableContentTypes = [UTType.data]
-    static let writableContentTypes = [UTType.commaSeparatedText, UTType(filenameExtension: "apkg") ?? .data, .data]
+    static let writableContentTypes = [UTType.commaSeparatedText, UTType(filenameExtension: "apkg") ?? .data, .zip, .data]
     var data: Data, type: UTType, name: String
     init(data: Data, type: UTType, name: String) { self.data = data; self.type = type; self.name = name }
     init(configuration: ReadConfiguration) throws { throw CocoaError(.featureUnsupported) }

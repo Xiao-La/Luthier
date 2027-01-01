@@ -55,6 +55,8 @@ public final class Store {
             // What other devices have read, kept apart so that it is never counted twice.
             "CREATE TABLE IF NOT EXISTS reading_elsewhere(device TEXT NOT NULL, day TEXT NOT NULL, book TEXT NOT NULL, seconds REAL NOT NULL, words INTEGER NOT NULL, PRIMARY KEY(device, day, book))",
             "CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            // The settings devices share, as they were when last looked at. One that was removed has no value.
+            "CREATE TABLE IF NOT EXISTS shared_setting(key TEXT PRIMARY KEY, value TEXT, updated REAL NOT NULL)",
         ] { try db.run(sql) }
         var version = 0
         try db.run("PRAGMA user_version") { version = $0.int(0) }

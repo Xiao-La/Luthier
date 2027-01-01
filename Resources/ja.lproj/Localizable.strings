@@ -131,7 +131,7 @@
 "Choose Folder…" = "フォルダを選択…";
 "Stop syncing on this %@?" = "この%@での同期を停止しますか？";
 "Sync" = "同期";
-"Keeps your books, your place in them, and your words the same on your Mac, iPad and iPhone, through a folder in iCloud Drive." = "iCloud Driveのフォルダを使って、本、読書位置、単語をMac、iPad、iPhoneで同じ状態に保ちます。";
+"Keeps your books, your place in them, your words and your settings the same on your Mac, iPad and iPhone, through a folder in iCloud Drive." = "iCloud Driveのフォルダを使って、本、読書位置、単語、設定をMac、iPad、iPhoneで同じ状態に保ちます。";
 "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder, “%@” in iCloud Drive." = "iPadまたはiPhoneで、Luthierの“設定”＞“ライブラリ”を開き、同じフォルダ（iCloud Driveの“%@”）を選択してください。";
 "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder." = "iPadまたはiPhoneで、Luthierの“設定”＞“ライブラリ”を開き、同じフォルダを選択してください。";
 "Tap Choose Folder, go to Browse, then iCloud Drive, and open the “Luthier” folder there. If no other device has made one yet, open iCloud Drive itself." = "“フォルダを選択”をタップし、“ブラウズ”＞“iCloud Drive”と進んで、“Luthier”フォルダを開きます。ほかのデバイスでまだ作成されていない場合は、iCloud Driveをそのまま開いてください。";
@@ -151,6 +151,9 @@
 "Add Books…" = "本を追加…";
 "Paste Text…" = "テキストをペースト…";
 "Importing from Lute…" = "Luteから読み込み中…";
+"Preparing files for Lute…" = "Lute用のファイルを準備中…";
+"Luthier for Lute" = "Lute用Luthierデータ";
+"Luthier %@ is available" = "Luthier %@が公開されました";
 "Larger Text" = "文字を拡大";
 "Smaller Text" = "文字を縮小";
 "Automatic Size" = "自動サイズ";
@@ -289,6 +292,9 @@
 "Set Vocabulary Level…" = "語彙レベルを設定…";
 "Brings in books, your place in them, words, pictures and web dictionaries. You can repeat it: the newer version of each word is kept, and Lute’s own data is never changed." = "本、読書位置、単語、画像、Web辞書を読み込みます。繰り返し実行でき、単語ごとに新しい方が残ります。Luteのデータは変更されません。";
 "Import from Lute…" = "Luteから読み込む…";
+"Export to Lute" = "Luteへ書き出す";
+"Makes a ZIP file with your words and the text of your books. In Lute, add the language, read the words in with Import Terms, and create a book from each text file. Lute can’t read in pictures or your place in a book." = "単語と本の本文をZIPファイルにまとめます。Luteで言語を追加し、「Import Terms」で単語を読み込み、テキストファイルごとに本を作成してください。画像と読書位置はLuteに読み込めません。";
+"Export to Lute…" = "Luteへ書き出す…";
 "Everything is stored on this %@. A copy is kept for each of the last five days you used Luthier." = "すべてこの%@に保存されます。最近Luthierを使った5日分のコピーが残されます。";
 "Show in Finder" = "Finderに表示";
 "Explain words in" = "単語を説明する言語";
@@ -375,6 +381,12 @@
 "The dictionary can’t be read." = "辞書を読み込めません。";
 "This page can’t be loaded. Check the internet connection." = "このページを読み込めません。インターネット接続を確認してください。";
 "Add to Translation" = "訳に追加";
+
+/* Updates.swift */
+"Version %@" = "バージョン%@";
+"Look for new versions once a day" = "新しいバージョンを1日1回確認";
+"Install it over this one, the same way as before. If you delete this one first, anything that hasn’t been synced is lost." = "これまでと同じ方法で上書きインストールしてください。先に今のバージョンを削除すると、同期していない内容は失われます。";
+"Replace Luthier in Applications with the new one. Your library stays." = "「アプリケーション」のLuthierを新しいものに置き換えてください。ライブラリはそのまま残ります。";
 
 /* WordPanel.swift */
 "Notes" = "ノート";

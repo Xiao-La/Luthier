@@ -254,3 +254,55 @@ private func book(_ title: String = "Alice", id: String? = nil) -> ImportedBook 
     _ = try await phoneSync.sync()
     #expect(phone.books[0].language.code == "fr" && phone.names(in: "A") == mac.names(in: "A"))
 }
+
+/// The settings of one device, in place of the system's.
+@MainActor private final class Settings {
+    var now: [String: String], complete: String?
+    init(_ syncer: Syncer, _ values: [String: String] = [:], complete: String? = "web.") {
+        now = values; self.complete = complete
+        syncer.settings = { SyncSettingsValues(self.now, complete: self.complete) }
+        syncer.onSettings = { for (k, v) in $0 { self.now[k] = v } }
+        syncer.sharesSetting = { !$0.hasPrefix("future") }
+    }
+}
+
+@MainActor @Test func settingsReachTheOtherDevices() async throws {
+    let d = try Devices(), (_, macSync) = try d.device("Mac"), (_, padSync) = try d.device("iPad")
+    let mac = Settings(macSync, ["theme": "sepia", "web.a": "A"]), pad = Settings(padSync, ["theme": "paper", "font": "Charter", "web.b": "B"])
+    _ = try await macSync.sync()
+    // One that joins takes over what is there, and adds what only it has.
+    _ = try await padSync.sync(); _ = try await macSync.sync()
+    let all = ["theme": "sepia", "font": "Charter", "web.a": "A", "web.b": "B"]
+    #expect(pad.now == all && mac.now == all)
+    // Later changes go both ways, and so does removing.
+    pad.now["theme"] = "night"; pad.now["web.a"] = nil
+    mac.now["font"] = "Georgia"
+    _ = try await padSync.sync(); _ = try await macSync.sync(); _ = try await padSync.sync()
+    let later = ["theme": "night", "font": "Georgia", "web.b": "B"]
+    #expect(pad.now == later && mac.now == later)
+    // Then there is nothing left to write.
+    _ = try await macSync.sync()
+    #expect(!macSync.hasChanges && !padSync.hasChanges)
+    // A setting that is merely not there, as after the settings were lost, isn't taken for a change.
+    mac.now = [:]; mac.complete = nil
+    _ = try await macSync.sync(); _ = try await padSync.sync()
+    #expect(pad.now == later)
+}
+
+@MainActor @Test func settingsWorkWithOtherVersions() async throws {
+    let d = try Devices(), (_, macSync) = try d.device("Mac"), (pad, padSync) = try d.device("iPad")
+    let phone = Settings(macSync, ["theme": "night"])
+    // An older version writes and reads files without settings.
+    try pad.add(book())
+    _ = try await padSync.sync(); _ = try await macSync.sync()
+    let r = try await padSync.sync()
+    #expect(r.problem == nil && phone.now == ["theme": "night"])
+    // What only a newer one knows is left for later.
+    let known = Settings(padSync)
+    phone.now["future.x"] = "1"
+    _ = try await macSync.sync(); _ = try await padSync.sync()
+    #expect(known.now == ["theme": "night"])
+    var n = 0
+    try pad.db.run("SELECT count(*) FROM shared_setting") { n = $0.int(0) }
+    #expect(n == 1)
+}

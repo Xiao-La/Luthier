@@ -50,6 +50,7 @@ import WebKit
         case "settings": NSApp.mainMenu?.items.first?.submenu.map { m in m.items.firstIndex { $0.keyEquivalent == "," }.map(m.performActionForItem) }
         case "tab": if let t = NSApp.windows.first(where: { $0.toolbar?.selectedItemIdentifier != nil && $0.isVisible })?.toolbar, let i = n.first, let a = t.items[Int(i)].action { NSApp.sendAction(a, to: t.items[Int(i)].target, from: t.items[Int(i)]) }
         case "export": if let model, let store = model.store { model.export(Array(store.terms.values.filter { !$0.translation.isEmpty || $0.status.rawValue < 6 }), anki: words[1] == "anki") }
+        case "lute": model?.exportToLute()
         case "section": model?.reading = nil; model?.section = ["books": .books, "words": .words, "activity": .activity][words[1]]
         case "show": if words[1] == "paste" { model?.pastingText = true } else { model?.showingShortcuts = true }
         case "find":

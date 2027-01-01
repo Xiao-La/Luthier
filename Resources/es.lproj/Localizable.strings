@@ -131,7 +131,7 @@
 "Choose Folder…" = "Elegir carpeta…";
 "Stop syncing on this %@?" = "¿Detener la sincronización en este %@?";
 "Sync" = "Sincronización";
-"Keeps your books, your place in them, and your words the same on your Mac, iPad and iPhone, through a folder in iCloud Drive." = "Mantiene tus libros, tu posición de lectura y tus palabras iguales en el Mac, el iPad y el iPhone mediante una carpeta en iCloud Drive.";
+"Keeps your books, your place in them, your words and your settings the same on your Mac, iPad and iPhone, through a folder in iCloud Drive." = "Mantiene tus libros, tu posición de lectura, tus palabras y tus ajustes iguales en el Mac, el iPad y el iPhone mediante una carpeta en iCloud Drive.";
 "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder, “%@” in iCloud Drive." = "En el iPad o iPhone, abre Ajustes en Luthier, luego Biblioteca, y elige la misma carpeta, “%@” en iCloud Drive.";
 "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder." = "En el iPad o iPhone, abre Ajustes en Luthier, luego Biblioteca, y elige la misma carpeta.";
 "Tap Choose Folder, go to Browse, then iCloud Drive, and open the “Luthier” folder there. If no other device has made one yet, open iCloud Drive itself." = "Toca “Elegir carpeta”, ve a Explorar y luego a iCloud Drive, y abre allí la carpeta “Luthier”. Si ningún otro dispositivo la ha creado todavía, abre iCloud Drive directamente.";
@@ -150,6 +150,9 @@
 "Add Books…" = "Añadir libros…";
 "Paste Text…" = "Pegar texto…";
 "Importing from Lute…" = "Importando desde Lute…";
+"Preparing files for Lute…" = "Preparando archivos para Lute…";
+"Luthier for Lute" = "Luthier para Lute";
+"Luthier %@ is available" = "Luthier %@ está disponible";
 "Larger Text" = "Texto más grande";
 "Smaller Text" = "Texto más pequeño";
 "Automatic Size" = "Tamaño automático";
@@ -283,6 +286,9 @@
 "Set Vocabulary Level…" = "Definir nivel de vocabulario…";
 "Brings in books, your place in them, words, pictures and web dictionaries. You can repeat it: the newer version of each word is kept, and Lute’s own data is never changed." = "Importa libros, tu posición de lectura, palabras, imágenes y diccionarios web. Puedes repetirlo: se conserva la versión más reciente de cada palabra y los datos de Lute nunca se modifican.";
 "Import from Lute…" = "Importar desde Lute…";
+"Export to Lute" = "Exportar a Lute";
+"Makes a ZIP file with your words and the text of your books. In Lute, add the language, read the words in with Import Terms, and create a book from each text file. Lute can’t read in pictures or your place in a book." = "Crea un archivo ZIP con tus palabras y el texto de tus libros. En Lute, añade el idioma, importa las palabras con «Import Terms» y crea un libro a partir de cada archivo de texto. Lute no puede importar las imágenes ni tu posición de lectura.";
+"Export to Lute…" = "Exportar a Lute…";
 "Everything is stored on this %@. A copy is kept for each of the last five days you used Luthier." = "Todo se guarda en este %@. Se conserva una copia de cada uno de los últimos cinco días en que usaste Luthier.";
 "Show in Finder" = "Mostrar en el Finder";
 "Explain words in" = "Explicar palabras en";
@@ -367,6 +373,12 @@
 "The dictionary can’t be read." = "No se puede leer el diccionario.";
 "This page can’t be loaded. Check the internet connection." = "No se puede cargar esta página. Comprueba la conexión a internet.";
 "Add to Translation" = "Añadir a la traducción";
+
+/* Updates.swift */
+"Version %@" = "Versión %@";
+"Look for new versions once a day" = "Buscar versiones nuevas una vez al día";
+"Install it over this one, the same way as before. If you delete this one first, anything that hasn’t been synced is lost." = "Instálala encima de esta, del mismo modo que antes. Si borras esta primero, perderás todo lo que no se haya sincronizado.";
+"Replace Luthier in Applications with the new one. Your library stays." = "Sustituye Luthier en la carpeta Aplicaciones por la versión nueva. Tu biblioteca se conserva.";
 
 /* WordPanel.swift */
 "Notes" = "Notas";

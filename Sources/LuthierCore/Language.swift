@@ -28,7 +28,7 @@ public struct Language: Hashable, Sendable, Identifiable {
     public var name: String { nameInText.capitalizedFirst }
     /// As it stands in a sentence: French writes "le chinois".
     public var nameInText: String { code == "lzh" ? String(localized: "Classical Chinese") : name(in: .interface) }
-    private var englishName: String { code == "lzh" ? "Classical Chinese" : name(in: Locale(identifier: "en")) }
+    var englishName: String { code == "lzh" ? "Classical Chinese" : name(in: Locale(identifier: "en")) }
     private func name(in locale: Locale) -> String {
         if tag == "nb" { return locale.localizedString(forLanguageCode: "no") ?? tag }
         return locale.localizedString(forIdentifier: tag) ?? tag

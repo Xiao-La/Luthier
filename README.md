@@ -19,7 +19,7 @@ An offline, open-source book reader for Mac, iPad, and iPhone, built for learnin
 - **Offline dictionaries:** Ships with an offline English dictionary (Chinese and English definitions with examples), automatically includes Apple's system dictionaries, and supports free in-app downloads for English (explained in languages other than Chinese), German, Spanish, French, Italian, Japanese, Korean, Dutch, Portuguese, Russian, and Chinese where available. Also supports Wiktionary, custom websites, and `.dictionary` files.
 - **Smart vocabulary tracking:** Estimate your starting level so common words begin as known. Inflections are linked automatically, and each book provides a frequency-sorted list of unknown words.
 - **Study tools:** Recall a chapter’s words in the sentences you met them in, attach web images to words, use read-aloud, sentence translation, highlights, bookmarks, search, table of contents, reading time, and streaks.
-- **Local-first sync & portability:** Syncs books, progress, words, images, and highlights across devices through a shared folder (such as iCloud Drive, enabled in Settings → Library). Exports to Anki (with sentences and images) or CSV, and imports books, words, images, and dictionaries from [Lute](https://github.com/LuteOrg/lute-v3).
+- **Local-first sync & portability:** Syncs books, progress, words, images, highlights, and settings across devices through a shared folder (such as iCloud Drive, enabled in Settings → Library). Exports to Anki (with sentences and images) or CSV, and imports books, words, images, and dictionaries from [Lute](https://github.com/LuteOrg/lute-v3). Words and book texts can be exported back to Lute.
 
 ## Install
 
@@ -33,7 +33,12 @@ Because the app is not notarized by Apple, macOS will block it on first launch. 
 
 Requires iOS or iPadOS 18+. Since Luthier is not on the App Store, install it using your own Apple ID:
 
-- **Sideload:** Sign and install the `.ipa` from [Releases](https://github.com/Xiao-La/Luthier/releases/latest) with a sideloading tool such as AltStore or SideStore.
+- **AltStore or SideStore:** Add this source once, and install Luthier from it. New versions then show up there, ready to update.
+
+  ```
+  https://raw.githubusercontent.com/Xiao-La/Luthier/main/altstore.json
+  ```
+- **Other sideloading tools:** Sign and install the `.ipa` from [Releases](https://github.com/Xiao-La/Luthier/releases/latest). To update, install the new one over the old one. Deleting the app first also deletes everything that hasn’t been synced.
 - **Build with Xcode:** Open `iOS/Luthier.xcodeproj`, select your Apple ID under **Signing & Capabilities**, change the bundle identifier if needed, and run on your device.
 
 Free Apple ID signatures expire after seven days. `Scripts/renew.sh` can renew them automatically from your Mac over Wi-Fi:
@@ -70,9 +75,9 @@ Scripts/test.sh       # Run tests (optional: LUTE_DB, EPUB, LANGS env vars)
 
 On the Mac, all local data is stored in `~/Library/Application Support/Luthier/library.db`, with rolling backups for the last five days of use. There is no account and no telemetry.
 
-When folder sync is enabled, each device writes its own change file to the chosen folder alongside books and images; conflicts are resolved by latest timestamp. Themes, dictionaries, and other local preferences are not synced.
+When folder sync is enabled, each device writes its own change file to the chosen folder alongside books and images; conflicts are resolved by latest timestamp. Themes, dictionary choices, and most other settings are synced too. Text size, margins, columns, voices, and downloaded dictionaries stay separate on each device.
 
-Network requests happen only when you trigger them:
+Once a day, Luthier asks GitHub for the number of the newest version; this can be turned off in Settings. All other network requests happen only when you trigger them:
 - **Online lookups / images:** sends the selected term to the active tab's service (Wiktionary, Youdao, Bing Images with Openverse fallback (the Pictures tab also asks Youdao for English words), or a custom website you added).
 - **Translation:** sentences go to Youdao by default when you read English with Chinese explanations; otherwise they are translated on-device by the system.
 - **Dictionary downloads:** fetched from GitHub.

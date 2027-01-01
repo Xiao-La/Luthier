@@ -56,7 +56,7 @@ struct SettingsView: View {
             Tab("Reading", systemImage: "textformat.size") { TextStyleView().padding(24).frame(width: 380) }
             Tab("Dictionaries", systemImage: "character.book.closed") { DictionarySettings() }
             Tab("Speech", systemImage: "speaker.wave.2") { SpeechSettings() }
-            Tab("Library", systemImage: "books.vertical") { LibrarySettings() }
+            Tab("Library", systemImage: "books.vertical") { ScrollView { LibrarySettings() }.frame(height: 660) }
         }
         .frame(width: 540)
     }
@@ -74,6 +74,7 @@ struct SettingsView: View {
                 link("Library", "books.vertical") { scrolling { LibrarySettings() } }
             }.listRowBackground(theme.surface)
             Section { Button("Keyboard Shortcuts") { model.showingShortcuts = true } } footer: { Text("For an iPad or iPhone with a keyboard.").foregroundStyle(theme.muted) }.listRowBackground(theme.surface)
+            UpdateSettings()
         }
         .scrollContentBackground(.hidden).navigationTitle("Settings")
     }
@@ -272,17 +273,25 @@ private struct LibrarySettings: View {
             Button("Set Vocabulary Level…") { model.settingUp = model.language }.pillOnTouch()
             Divider().padding(.vertical, 4)
             #if os(macOS)
-            Text("Import from Lute").font(.headline)
-            text("Brings in books, your place in them, words, pictures and web dictionaries. You can repeat it: the newer version of each word is kept, and Lute’s own data is never changed.")
-            Button("Import from Lute…") { model.importLute() }.disabled(!model.hasLute)
-            Divider().padding(.vertical, 4)
+            if model.hasLute {
+                Text("Import from Lute").font(.headline)
+                text("Brings in books, your place in them, words, pictures and web dictionaries. You can repeat it: the newer version of each word is kept, and Lute’s own data is never changed.")
+                Button("Import from Lute…") { model.importLute() }
+                Divider().padding(.vertical, 4)
+            }
             #endif
             SyncSettings()
+            Divider().padding(.vertical, 4)
+            Text("Export to Lute").font(.headline)
+            text("Makes a ZIP file with your words and the text of your books. In Lute, add the language, read the words in with Import Terms, and create a book from each text file. Lute can’t read in pictures or your place in a book.")
+            Button("Export to Lute…") { model.exportToLute() }.pillOnTouch().disabled(!model.hasLibrary)
             Divider().padding(.vertical, 4)
             Text("Your library").font(.headline)
             text("Everything is stored on this \(Device.name). A copy is kept for each of the last five days you used Luthier.")
             #if os(macOS)
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Store.defaultFolder.appending(path: "library.db")]) }
+            Divider().padding(.vertical, 4)
+            UpdateSettings()
             #endif
         }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
     }

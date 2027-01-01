@@ -135,6 +135,17 @@ hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [
         d.set(hidden.mapValues(Array.init), forKey: "hiddenDictionaries")
     }
 
+    /// Everything above that the reader chose, for the other devices.
+    struct Choices: Equatable { var web: [WebDictionary], order: [String: [String]], hidden: [String: Set<String>] }
+    var choices: Choices {
+        get { Choices(web: web, order: order, hidden: hidden) }
+        set {
+            if newValue.web != web { web = newValue.web }
+            if newValue.order != order { order = newValue.order }
+            if newValue.hidden != hidden { hidden = newValue.hidden }
+        }
+    }
+
     /// Looks for dictionaries on this Mac again, reading their indexes in the background so lookups are instant.
     func reload() {
         #if DRIVER
@@ -182,7 +193,16 @@ hidden = (d.dictionary(forKey: "hiddenDictionaries") as? [String: [String]] ?? [
         if on { off.remove(s.id) } else { off.insert(s.id) }
         hidden[language.code] = off
     }
-    func move(from: IndexSet, to: Int, for language: Language) { var ids = all(for: language).map(\.id); ids.move(fromOffsets: from, toOffset: to); order[language.code] = ids }
+    func move(from: IndexSet, to: Int, for language: Language) {
+        var ids = all(for: language).map(\.id), before: String?
+        ids.move(fromOffsets: from, toOffset: to)
+        // Those only another device has keep their place, after the one they followed.
+        for id in order[language.code] ?? [] {
+            if !ids.contains(id) { ids.insert(id, at: before.flatMap(ids.firstIndex).map { $0 + 1 } ?? 0) }
+            before = id
+        }
+        order[language.code] = ids
+    }
 
     func appleDictionary(_ s: DictionarySource) -> AppleDictionary? { mac.first { "mac:" + $0.id == s.id } }
     func webDictionary(_ s: DictionarySource) -> WebDictionary? { web.first { "web:" + $0.id == s.id } }

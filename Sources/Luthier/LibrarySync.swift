@@ -106,6 +106,9 @@ import UniformTypeIdentifiers
             let syncer = self.syncer ?? Syncer(store: store, folder: folder, name: Device.name)
             syncer.onRename = { [weak self] in self?.onRename($0) }
             syncer.onProgress = { [weak self] in self?.fetching = ($0, $1) }
+            syncer.settings = SharedSettings.read
+            syncer.onSettings = SharedSettings.take
+            syncer.sharesSetting = SharedSettings.contains
             self.syncer = syncer
             folderName = folder.url.lastPathComponent
             let r = try await syncer.sync()
@@ -185,7 +188,7 @@ struct SyncSettings: View {
                         Button("Stop Syncing…") { stopping = true }.pillOnTouch()
                     }
                 } else {
-                    text("Keeps your books, your place in them, and your words the same on your Mac, iPad and iPhone, through a folder in iCloud Drive.")
+                    text("Keeps your books, your place in them, your words and your settings the same on your Mac, iPad and iPhone, through a folder in iCloud Drive.")
                     if Device.isTouch { text("Tap Choose Folder, go to Browse, then iCloud Drive, and open the “Luthier” folder there. If no other device has made one yet, open iCloud Drive itself.") }
                     if let problem = sync.problem { Text(problem).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                     HStack(spacing: 10) {

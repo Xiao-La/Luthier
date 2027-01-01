@@ -131,7 +131,7 @@
 "Choose Folder…" = "Choisir un dossier…";
 "Stop syncing on this %@?" = "Arrêter la synchronisation sur cet %@ ?";
 "Sync" = "Synchronisation";
-"Keeps your books, your place in them, and your words the same on your Mac, iPad and iPhone, through a folder in iCloud Drive." = "Garde vos livres, votre position de lecture et vos mots à l’identique sur Mac, iPad et iPhone, grâce à un dossier dans iCloud Drive.";
+"Keeps your books, your place in them, your words and your settings the same on your Mac, iPad and iPhone, through a folder in iCloud Drive." = "Garde vos livres, votre position de lecture, vos mots et vos réglages à l’identique sur Mac, iPad et iPhone, grâce à un dossier dans iCloud Drive.";
 "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder, “%@” in iCloud Drive." = "Sur votre iPad ou iPhone, ouvrez Réglages dans Luthier, puis Bibliothèque, et choisissez le même dossier, « %@ » dans iCloud Drive.";
 "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder." = "Sur votre iPad ou iPhone, ouvrez Réglages dans Luthier, puis Bibliothèque, et choisissez le même dossier.";
 "Tap Choose Folder, go to Browse, then iCloud Drive, and open the “Luthier” folder there. If no other device has made one yet, open iCloud Drive itself." = "Touchez « Choisir un dossier », allez dans Explorer, puis iCloud Drive, et ouvrez-y le dossier « Luthier ». Si aucun autre appareil ne l’a encore créé, ouvrez iCloud Drive lui-même.";
@@ -150,6 +150,9 @@
 "Add Books…" = "Ajouter des livres…";
 "Paste Text…" = "Coller du texte…";
 "Importing from Lute…" = "Importation depuis Lute…";
+"Preparing files for Lute…" = "Préparation des fichiers pour Lute…";
+"Luthier for Lute" = "Luthier pour Lute";
+"Luthier %@ is available" = "Luthier %@ est disponible";
 "Larger Text" = "Agrandir le texte";
 "Smaller Text" = "Réduire le texte";
 "Automatic Size" = "Taille automatique";
@@ -283,6 +286,9 @@
 "Set Vocabulary Level…" = "Définir le niveau de vocabulaire…";
 "Brings in books, your place in them, words, pictures and web dictionaries. You can repeat it: the newer version of each word is kept, and Lute’s own data is never changed." = "Importe les livres, votre position de lecture, les mots, les images et les dictionnaires web. Vous pouvez recommencer : la version la plus récente de chaque mot est conservée, et les données de Lute ne sont jamais modifiées.";
 "Import from Lute…" = "Importer depuis Lute…";
+"Export to Lute" = "Exporter vers Lute";
+"Makes a ZIP file with your words and the text of your books. In Lute, add the language, read the words in with Import Terms, and create a book from each text file. Lute can’t read in pictures or your place in a book." = "Crée un fichier ZIP avec vos mots et le texte de vos livres. Dans Lute, ajoutez la langue, importez les mots avec « Import Terms », puis créez un livre à partir de chaque fichier texte. Lute ne peut importer ni les images ni votre position de lecture.";
+"Export to Lute…" = "Exporter vers Lute…";
 "Everything is stored on this %@. A copy is kept for each of the last five days you used Luthier." = "Tout est stocké sur cet %@. Une copie est conservée pour chacun des cinq derniers jours où vous avez utilisé Luthier.";
 "Show in Finder" = "Afficher dans le Finder";
 "Explain words in" = "Expliquer les mots en";
@@ -367,6 +373,12 @@
 "The dictionary can’t be read." = "Le dictionnaire ne peut pas être lu.";
 "This page can’t be loaded. Check the internet connection." = "Cette page ne peut pas être chargée. Vérifiez la connexion à Internet.";
 "Add to Translation" = "Ajouter à la traduction";
+
+/* Updates.swift */
+"Version %@" = "Version %@";
+"Look for new versions once a day" = "Rechercher une nouvelle version une fois par jour";
+"Install it over this one, the same way as before. If you delete this one first, anything that hasn’t been synced is lost." = "Installez-la par-dessus celle-ci, de la même façon qu’avant. Si vous supprimez d’abord celle-ci, tout ce qui n’a pas été synchronisé sera perdu.";
+"Replace Luthier in Applications with the new one. Your library stays." = "Remplacez Luthier dans le dossier Applications par la nouvelle version. Votre bibliothèque est conservée.";
 
 /* WordPanel.swift */
 "Notes" = "Notes";

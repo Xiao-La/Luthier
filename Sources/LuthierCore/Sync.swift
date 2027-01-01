@@ -12,11 +12,23 @@ public struct SyncSnapshot: Codable, Equatable, Sendable {
     public struct MarkRow: Codable, Equatable, Sendable { var id: String, book: String, page: Int, offset: Int, length: Int, text: String, note: String, created: Double, updated: Double, deleted: Bool }
     public struct PictureRow: Codable, Equatable, Sendable { var key: String, hash: String, updated: Double, deleted: Bool }
     public struct ReadingRow: Codable, Equatable, Sendable { var day: String, book: String, seconds: Double, words: Int }
+    /// Without a value it was removed.
+    public struct SettingRow: Codable, Equatable, Sendable { var key: String, value: String?, updated: Double }
 
     public var version = SyncSnapshot.version
     /// An identifier made up by Luthier, and what kind of device it is.
     public var device: String, name: String
     public var books: [BookRow] = [], terms: [TermRow] = [], marks: [MarkRow] = [], pictures: [PictureRow] = [], reading: [ReadingRow] = []
+    /// Missing in files from before version 0.5, which in turn pass over it.
+    public var settings: [SettingRow]?
+}
+
+/// The settings of a device that the others should have too, each as a text.
+public struct SyncSettingsValues: Equatable, Sendable {
+    public var values: [String: String]
+    /// Of keys that begin like this all are given, so one that is missing was removed. Others were just never set.
+    public var complete: String?
+    public init(_ values: [String: String], complete: String? = nil) { self.values = values; self.complete = complete }
 }
 
 /// The text and pictures of a book. They never change, so they are written once.
@@ -41,6 +53,8 @@ public struct SyncResult: Equatable, Sendable {
     /// Books and pictures that are listed but haven't arrived yet.
     public var missing = 0
     public var problem: String?
+    /// Settings that are newer on another device.
+    var settings: [String: String?] = [:]
 }
 
 // MARK: The library's side
@@ -74,8 +88,25 @@ extension Store {
         try db.runMany("UPDATE term_image SET hash=? WHERE key=?", plain.map { [SyncFolder.hash($0.1), $0.0] })
         try db.run("SELECT key,hash,updated,deleted FROM term_image ORDER BY key") { s.pictures.append(.init(key: $0.string(0), hash: $0.string(1), updated: $0.double(2), deleted: $0.int(3) == 1)) }
         try db.run("SELECT day,book,seconds,words FROM reading ORDER BY day,book") { s.reading.append(.init(day: $0.string(0), book: $0.string(1), seconds: $0.double(2), words: $0.int(3))) }
+        var settings: [SyncSnapshot.SettingRow] = []
+        try db.run("SELECT key,value,updated FROM shared_setting WHERE updated>0 ORDER BY key") { settings.append(.init(key: $0.string(0), value: $0.isNull(1) ? nil : $0.string(1), updated: $0.double(2))) }
+        if !settings.isEmpty { s.settings = settings }
         return s
     }
+
+    /// Writes down which settings have changed since the last time. One seen for the first time has no date yet, so that a device that joins takes over what the others have.
+    func note(_ settings: SyncSettingsValues, at now: Date = .now) throws {
+        var known: [String: String?] = [:]
+        try db.run("SELECT key,value FROM shared_setting") { known.updateValue($0.isNull(1) ? nil : $0.string(1), forKey: $0.string(0)) }
+        for (key, value) in settings.values.sorted(by: { $0.key < $1.key }) {
+            if let old = known[key] { if old != value { try db.run("UPDATE shared_setting SET value=?,updated=? WHERE key=?", [value, now, key]) } } else { try db.run("INSERT INTO shared_setting(key,value,updated) VALUES(?,?,0)", [key, value]) }
+        }
+        guard let complete = settings.complete else { return }
+        for (key, value) in known where value != nil && key.hasPrefix(complete) && settings.values[key] == nil { try db.run("UPDATE shared_setting SET value=NULL,updated=? WHERE key=?", [now, key]) }
+    }
+
+    /// What no other device had anything newer for counts from now on.
+    func dateSettings(_ now: Date = .now) throws { try db.run("UPDATE shared_setting SET updated=? WHERE updated=0", [now]) }
 
     /// The same book added on two devices has two identifiers. The smaller one stays, so all devices choose the same.
     private func twins(_ s: SyncSnapshot) throws -> [(theirs: String, mine: String)] {
@@ -150,7 +181,7 @@ extension Store {
     }
 
     /// Takes over whatever is newer on the other device. Safe to repeat.
-    func merge(_ s: SyncSnapshot, pictures: [String: Data] = [:], added: Bool = false) throws -> SyncResult {
+    func merge(_ s: SyncSnapshot, pictures: [String: Data] = [:], added: Bool = false, shares: (String) -> Bool = { _ in true }) throws -> SyncResult {
         var result = SyncResult(), changed = added, marked = false
         let own = try deviceID() == s.device, twins = try twins(s)
         var names: [String: String] = [:]
@@ -192,6 +223,13 @@ extension Store {
             let marks = s.marks.filter { $0.updated > dates[$0.id] ?? 0 }
             try db.runMany("INSERT OR REPLACE INTO mark(id,book,page,offset,length,text,note,created,updated,deleted) VALUES(?,?,?,?,?,?,?,?,?,?)",
                            marks.map { [$0.id, names[$0.book] ?? $0.book, $0.page, $0.offset, $0.length, $0.text, $0.note, $0.created, $0.updated, $0.deleted] })
+
+            dates = [:]
+            try db.run("SELECT key,updated FROM shared_setting") { dates[$0.string(0)] = $0.double(1) }
+            for r in s.settings ?? [] where r.updated > dates[r.key] ?? 0 && shares(r.key) {
+                try db.run("INSERT OR REPLACE INTO shared_setting(key,value,updated) VALUES(?,?,?)", [r.key, r.value, r.updated])
+                result.settings.updateValue(r.value, forKey: r.key)
+            }
 
             dates = [:]
             try db.run("SELECT key,updated FROM term_image") { dates[$0.string(0)] = $0.double(1) }
@@ -342,6 +380,11 @@ public struct SyncFolder: Sendable {
     public var onRename: ([String: String]) -> Void = { _ in }
     /// Files fetched so far, and how many there are to fetch.
     public var onProgress: (Int, Int) -> Void = { _, _ in }
+    /// Gives the settings as they are here, and takes over those that are newer elsewhere.
+    public var settings: (() -> SyncSettingsValues)?
+    public var onSettings: ([String: String?]) -> Void = { _ in }
+    /// Whether a setting is known here. Others are left alone, as they come from a newer version.
+    public var sharesSetting: (String) -> Bool = { _ in true }
 
     public init(store: Store, folder: SyncFolder, name: String) { self.store = store; self.folder = folder; self.name = name }
 
@@ -375,7 +418,10 @@ public struct SyncFolder: Sendable {
                     done += 1; onProgress(done, total)
                 }
                 for hash in images { pictures[hash] = try? await away { try folder.picture(hash) }; done += 1; onProgress(done, total) }
-                let r = try receive { try store.merge(s, pictures: pictures, added: !needs.books.isEmpty) }
+                // Just before, so that nothing chosen here meanwhile is lost.
+                if let settings { try store.note(settings()) }
+                let r = try receive { try store.merge(s, pictures: pictures, added: !needs.books.isEmpty, shares: settings == nil ? { _ in false } : sharesSetting) }
+                if !r.settings.isEmpty { onSettings(r.settings) }
                 if !r.renamed.isEmpty { renamed = true; onRename(r.renamed) }
                 result.renamed = result.renamed.mapValues { r.renamed[$0] ?? $0 }.merging(r.renamed) { $1 }
                 for (old, new) in r.renamed { if let place = result.places.removeValue(forKey: old) { result.places[new] = place } }
@@ -391,6 +437,10 @@ public struct SyncFolder: Sendable {
         let deleted = try store.deletedBooks().filter(files.books.contains)
         if !deleted.isEmpty { try await away { for id in deleted { try folder.remove(book: id) } } }
 
+        if let settings {
+            try store.note(settings())
+            if result.problem == nil { try store.dateSettings() }
+        }
         guard hasChanges || files.devices[me] == nil else { return result }
         // The files a list refers to go first.
         for book in store.books where !files.books.contains(book.id) {
@@ -412,6 +462,7 @@ public struct SyncFolder: Sendable {
 
     /// Writes what was changed here at once, as the app is about to be closed.
     public func flush() {
+        if let settings { try? store.note(settings()) }
         guard hasChanges, written != nil, let s = try? store.snapshot(name: name) else { return }
         let mark = own
         if let stamp = try? folder.write(s) { seen[s.device] = stamp; written = mark; renamed = false }

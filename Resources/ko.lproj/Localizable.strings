@@ -131,7 +131,7 @@
 "Choose Folder…" = "폴더 선택…";
 "Stop syncing on this %@?" = "이 %@에서 동기화를 중단하겠습니까?";
 "Sync" = "동기화";
-"Keeps your books, your place in them, and your words the same on your Mac, iPad and iPhone, through a folder in iCloud Drive." = "iCloud Drive의 폴더를 통해 책, 읽던 위치, 단어를 Mac, iPad, iPhone에서 똑같이 유지합니다.";
+"Keeps your books, your place in them, your words and your settings the same on your Mac, iPad and iPhone, through a folder in iCloud Drive." = "iCloud Drive의 폴더를 통해 책, 읽던 위치, 단어, 설정을 Mac, iPad, iPhone에서 똑같이 유지합니다.";
 "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder, “%@” in iCloud Drive." = "iPad 또는 iPhone의 Luthier에서 설정 > 보관함을 열고 같은 폴더(iCloud Drive의 ‘%@’)를 선택하십시오.";
 "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder." = "iPad 또는 iPhone의 Luthier에서 설정 > 보관함을 열고 같은 폴더를 선택하십시오.";
 "Tap Choose Folder, go to Browse, then iCloud Drive, and open the “Luthier” folder there. If no other device has made one yet, open iCloud Drive itself." = "‘폴더 선택’을 탭하고 둘러보기 > iCloud Drive로 이동하여 ‘Luthier’ 폴더를 여십시오. 다른 기기에서 아직 폴더를 만들지 않았다면 iCloud Drive 자체를 여십시오.";
@@ -151,6 +151,9 @@
 "Add Books…" = "책 추가…";
 "Paste Text…" = "텍스트 붙여넣기…";
 "Importing from Lute…" = "Lute에서 가져오는 중…";
+"Preparing files for Lute…" = "Lute용 파일을 준비하는 중…";
+"Luthier for Lute" = "Lute용 Luthier 데이터";
+"Luthier %@ is available" = "Luthier %@ 버전이 나왔습니다";
 "Larger Text" = "텍스트 크게";
 "Smaller Text" = "텍스트 작게";
 "Automatic Size" = "자동 크기";
@@ -289,6 +292,9 @@
 "Set Vocabulary Level…" = "어휘 수준 설정…";
 "Brings in books, your place in them, words, pictures and web dictionaries. You can repeat it: the newer version of each word is kept, and Lute’s own data is never changed." = "책, 읽던 위치, 단어, 그림, 웹 사전을 가져옵니다. 여러 번 실행해도 됩니다. 단어마다 더 최신 버전이 유지되며 Lute의 데이터는 변경되지 않습니다.";
 "Import from Lute…" = "Lute에서 가져오기…";
+"Export to Lute" = "Lute로 내보내기";
+"Makes a ZIP file with your words and the text of your books. In Lute, add the language, read the words in with Import Terms, and create a book from each text file. Lute can’t read in pictures or your place in a book." = "단어와 책 본문을 ZIP 파일로 만듭니다. Lute에서 언어를 추가하고 Import Terms로 단어를 가져온 다음, 텍스트 파일마다 책을 하나씩 만드세요. 그림과 읽던 위치는 Lute로 가져올 수 없습니다.";
+"Export to Lute…" = "Lute로 내보내기…";
 "Everything is stored on this %@. A copy is kept for each of the last five days you used Luthier." = "모든 내용은 이 %@에 저장됩니다. 최근 Luthier를 사용한 5일에 대해 하루에 하나씩 사본을 보관합니다.";
 "Show in Finder" = "Finder에서 보기";
 "Explain words in" = "단어 설명 언어";
@@ -375,6 +381,12 @@
 "The dictionary can’t be read." = "사전을 읽을 수 없습니다.";
 "This page can’t be loaded. Check the internet connection." = "이 페이지를 불러올 수 없습니다. 인터넷 연결을 확인하십시오.";
 "Add to Translation" = "번역에 추가";
+
+/* Updates.swift */
+"Version %@" = "버전 %@";
+"Look for new versions once a day" = "하루에 한 번 새 버전 확인";
+"Install it over this one, the same way as before. If you delete this one first, anything that hasn’t been synced is lost." = "이전과 같은 방법으로 덮어서 설치하세요. 지금 버전을 먼저 삭제하면 동기화하지 않은 내용이 사라집니다.";
+"Replace Luthier in Applications with the new one. Your library stays." = "응용 프로그램 폴더의 Luthier를 새 버전으로 바꾸세요. 보관함은 그대로 유지됩니다.";
 
 /* WordPanel.swift */
 "Notes" = "메모";

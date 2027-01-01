@@ -131,7 +131,7 @@
 "Choose Folder…" = "選擇檔案夾⋯";
 "Stop syncing on this %@?" = "要在這部 %@ 上停止同步嗎？";
 "Sync" = "同步";
-"Keeps your books, your place in them, and your words the same on your Mac, iPad and iPhone, through a folder in iCloud Drive." = "透過 iCloud 雲碟裡的一個檔案夾，讓書籍、閱讀位置和詞彙在 Mac、iPad 和 iPhone 上保持一致。";
+"Keeps your books, your place in them, your words and your settings the same on your Mac, iPad and iPhone, through a folder in iCloud Drive." = "透過 iCloud 雲碟裡的一個檔案夾，讓書籍、閱讀位置、詞彙和設定在 Mac、iPad 和 iPhone 上保持一致。";
 "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder, “%@” in iCloud Drive." = "在 iPad 或 iPhone 上打開 Luthier 的「設定」，前往「書庫」，選擇同一個檔案夾，即 iCloud 雲碟裡的「%@」。";
 "On your iPad or iPhone, open Settings in Luthier, then Library, and choose the same folder." = "在 iPad 或 iPhone 上打開 Luthier 的「設定」，前往「書庫」，選擇同一個檔案夾。";
 "Tap Choose Folder, go to Browse, then iCloud Drive, and open the “Luthier” folder there. If no other device has made one yet, open iCloud Drive itself." = "點一下「選擇檔案夾」，前往「瀏覽」，再進入 iCloud 雲碟，打開裡面的「Luthier」檔案夾。如果其他裝置還沒有建立它，就直接打開 iCloud 雲碟。";
@@ -151,6 +151,9 @@
 "Add Books…" = "加入書籍⋯";
 "Paste Text…" = "貼上文字⋯";
 "Importing from Lute…" = "正在從 Lute 輸入⋯";
+"Preparing files for Lute…" = "正在準備 Lute 檔案⋯";
+"Luthier for Lute" = "Luthier 輸出到 Lute";
+"Luthier %@ is available" = "Luthier %@ 已推出";
 "Larger Text" = "放大文字";
 "Smaller Text" = "縮小文字";
 "Automatic Size" = "自動大小";
@@ -289,6 +292,9 @@
 "Set Vocabulary Level…" = "設定詞彙程度⋯";
 "Brings in books, your place in them, words, pictures and web dictionaries. You can repeat it: the newer version of each word is kept, and Lute’s own data is never changed." = "輸入書籍、閱讀位置、詞彙、圖片和網路辭典。可以重複輸入：每個詞保留較新的版本，Lute 自己的資料不會更動。";
 "Import from Lute…" = "從 Lute 輸入⋯";
+"Export to Lute" = "輸出到 Lute";
+"Makes a ZIP file with your words and the text of your books. In Lute, add the language, read the words in with Import Terms, and create a book from each text file. Lute can’t read in pictures or your place in a book." = "產生一個 ZIP 檔案，包含你的詞彙和書籍內文。在 Lute 裡先加入對應的語言，再用 Import Terms 輸入詞彙，並用每個文字檔新增一本書。Lute 無法輸入圖片和閱讀位置。";
+"Export to Lute…" = "輸出到 Lute⋯";
 "Everything is stored on this %@. A copy is kept for each of the last five days you used Luthier." = "所有內容都儲存在這部 %@ 上。最近五個使用 Luthier 的日子各保留一份備份。";
 "Show in Finder" = "在 Finder 中顯示";
 "Explain words in" = "釋義語言";
@@ -375,6 +381,12 @@
 "The dictionary can’t be read." = "無法讀取這個辭典。";
 "This page can’t be loaded. Check the internet connection." = "無法載入這個頁面，請檢查網路連線。";
 "Add to Translation" = "加入譯文";
+
+/* Updates.swift */
+"Version %@" = "版本 %@";
+"Look for new versions once a day" = "每天檢查一次新版本";
+"Install it over this one, the same way as before. If you delete this one first, anything that hasn’t been synced is lost." = "以原來的安裝方式直接覆蓋安裝。如果先刪除現在的版本，沒有同步的內容會遺失。";
+"Replace Luthier in Applications with the new one. Your library stays." = "用新版取代「應用程式」裡的 Luthier，資料庫會保留。";
 
 /* WordPanel.swift */
 "Notes" = "筆記";
